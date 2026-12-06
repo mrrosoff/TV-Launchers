@@ -32,6 +32,7 @@ android {
         resValue 'string', 'ha_token', personal.getProperty('ha_token', '')
         resValue 'string', 'ha_washer', personal.getProperty('ha_washer', '')
         resValue 'string', 'ha_dryer', personal.getProperty('ha_dryer', '')
+        resValue 'string', 'ha_printer', personal.getProperty('ha_printer', '')
         resValue 'string', 'ha_lights', personal.getProperty('ha_lights', '').replaceAll('\\s', '')
         resValue 'string', 'ha_movie_lights', personal.getProperty('ha_movie_lights', '').replaceAll('\\s', '')
         resValue 'string', 'tv_live_tv_package', tv.getProperty('live_tv_package', '')

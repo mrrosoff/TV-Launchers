@@ -17,6 +17,7 @@ import dev.mrrosoff.tv.dot.data.TvConfig
 import dev.mrrosoff.tv.dot.home.MainActivity
 import dev.mrrosoff.tv.dot.home.registerSystemReceiver
 import dev.mrrosoff.tv.dot.homeassistant.Laundry
+import dev.mrrosoff.tv.dot.homeassistant.Printer
 import dev.mrrosoff.tv.dot.homeassistant.Lights
 
 /**
@@ -33,6 +34,7 @@ class KeyService : AccessibilityService() {
     private var inputScancode = 0
     private var settingsScancode = 0
     private var laundry: Laundry? = null
+    private var printer: Printer? = null
     private var foreground: String? = null
     private val launchable = mutableMapOf<String, Boolean>()
     private var movieApps = emptySet<String>()
@@ -45,6 +47,7 @@ class KeyService : AccessibilityService() {
         applyFilter()
         movieApps = TvConfig.movieApps(this)
         laundry = Laundry(this).also { it.start() }
+        printer = Printer(this).also { it.start() }
         registerSystemReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -54,6 +57,7 @@ class KeyService : AccessibilityService() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(screen) }
         laundry?.stop()
+        printer?.stop()
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -109,6 +113,7 @@ class KeyService : AccessibilityService() {
     private fun movieChanged() {
         val movie = foreground in movieApps && getSystemService(PowerManager::class.java).isInteractive
         laundry?.movieChanged(movie)
+        printer?.movieChanged(movie)
         Lights.get(this).movie(movie)
     }
 

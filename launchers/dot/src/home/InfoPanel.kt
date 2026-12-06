@@ -9,7 +9,9 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.text.format.DateFormat
+import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import dev.mrrosoff.tv.dot.R
@@ -17,18 +19,20 @@ import dev.mrrosoff.tv.dot.data.Occasion
 import dev.mrrosoff.tv.dot.data.Occasions
 import dev.mrrosoff.tv.dot.data.Prefs
 import dev.mrrosoff.tv.dot.data.Weather
+import dev.mrrosoff.tv.dot.dots.DotRingView
 import dev.mrrosoff.tv.dot.dots.DotTextView
 import dev.mrrosoff.tv.dot.dots.ParticleView
-import dev.mrrosoff.tv.dot.homeassistant.LaundryProgress
+import dev.mrrosoff.tv.dot.homeassistant.Progress
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /**
- * The right side of Home: clock, date, the weather now, laundry in progress, and on themed days a
+ * The right side of Home: clock, date, the weather now, a progress ring for each machine running, and on themed days a
  * greeting with its emblem, the corner glow and the ambient particles.
  */
 class InfoPanel(
@@ -47,7 +51,7 @@ class InfoPanel(
     private val condition: DotTextView = activity.findViewById(R.id.condition)
     private val particles: ParticleView = activity.findViewById(R.id.particles)
     private val occasionGlow: View = activity.findViewById(R.id.occasion_glow)
-    private val laundry: LinearLayout = activity.findViewById(R.id.laundry)
+    private val progress: LinearLayout = activity.findViewById(R.id.progress)
     private var scope = MainScope()
 
     init {
@@ -74,7 +78,7 @@ class InfoPanel(
         showWeather(Weather.cached(prefs))
         refreshWeather()
         scope = MainScope()
-        scope.launch { LaundryProgress.runs.collect { showLaundry() } }
+        scope.launch { Progress.changes.collect { showProgress() } }
     }
 
     fun stop() {
@@ -130,26 +134,85 @@ class InfoPanel(
         clock.text = DateFormat.getTimeFormat(activity).format(now)
         val pattern = DateFormat.getBestDateTimePattern(activity.resources.configuration.locales[0], "EEEEMMMMd")
         date.text = DateFormat.format(pattern, now).toString().replace(",", "")
-        showLaundry()
+        showProgress()
     }
 
-    /** "Dryer 35 min left", or "12 min over" (red from 10 over), for each machine running. */
-    private fun showLaundry() {
-        val runs = LaundryProgress.runs.value
-        laundry.removeAllViews()
-        laundry.visibility = if (runs.isEmpty()) View.GONE else View.VISIBLE
+    /**
+     * A ring of dots for each machine running, filling as it goes: the time left inside and its name below. Laundry
+     * past its expected time counts minutes over, red from 10 over; a print that stopped for help is red too.
+     */
+    private fun showProgress() {
+        val runs = Progress.runs
+        progress.removeAllViews()
+        progress.visibility = if (runs.isEmpty()) View.GONE else View.VISIBLE
         val now = System.currentTimeMillis()
-        for (run in runs) {
+        for ((i, run) in runs.withIndex()) {
             val left = run.minutesLeft(now)
-            laundry.addView(DotTextView(activity).apply {
-                pitch = activity.dp(2.4f)
-                setPadding(0, activity.dp(6f).toInt(), 0, 0)
-                text = when {
-                    left == null -> activity.getString(R.string.laundry_running, run.name)
-                    left >= 0 -> activity.getString(R.string.laundry_left, run.name, left)
-                    else -> activity.getString(R.string.laundry_over, run.name, -left)
-                }
-                color = activity.getColor(if (left != null && left <= -OVERDUE_MIN) R.color.overdue else R.color.text_faint)
+            val alarm = run.needsAttention || (left != null && left <= -OVERDUE_MIN)
+            val (number, unit) = when {
+                left == null -> "--" to ""
+                left >= 0 -> timeLeft(left)
+                else -> timeLeft(-left).let { (n, u) -> "+$n" to activity.getString(R.string.over, u) }
+            }
+            progress.addView(progressCell(
+                fraction = if (alarm) 1f else run.fraction(now),
+                ringColor = activity.getColor(
+                    when {
+                        alarm -> R.color.overdue
+                        run.paused -> R.color.text_faint
+                        else -> R.color.accent
+                    },
+                ),
+                number = number,
+                numberColor = activity.getColor(if (alarm) R.color.overdue else R.color.text),
+                unit = unit,
+                label = if (run.paused) activity.getString(R.string.paused, run.name) else run.name,
+            ), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                if (i > 0) marginStart = activity.dp(28f).toInt()
+            })
+        }
+    }
+
+    /** Minutes up to 99, then whole hours, as Muni-Display shows them. */
+    private fun timeLeft(minutes: Int): Pair<String, String> =
+        if (minutes < 100) minutes.toString() to activity.getString(R.string.minutes_short)
+        else (minutes / 60.0).roundToInt().toString() to activity.getString(R.string.hours_short)
+
+    private fun progressCell(fraction: Float?, ringColor: Int, number: String, numberColor: Int, unit: String, label: String): View {
+        val ringSize = activity.dp(RING_DP).toInt()
+        val centre = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(DotTextView(activity).apply {
+                text = number
+                pitch = activity.dp(3f)
+                color = numberColor
+            })
+            if (unit.isNotEmpty()) addView(DotTextView(activity).apply {
+                text = unit
+                pitch = activity.dp(1.3f)
+                color = activity.getColor(R.color.text_faint)
+                setPadding(0, activity.dp(5f).toInt(), 0, 0)
+            })
+        }
+        val ring = FrameLayout(activity).apply {
+            addView(DotRingView(activity).apply {
+                this.fraction = fraction
+                color = ringColor
+            }, FrameLayout.LayoutParams(ringSize, ringSize))
+            addView(centre, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
+            ))
+        }
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(ring)
+            addView(DotTextView(activity).apply {
+                text = label
+                pitch = activity.dp(1.8f)
+                color = activity.getColor(R.color.text_faint)
+                setPadding(0, activity.dp(12f).toInt(), 0, 0)
             })
         }
     }
@@ -178,5 +241,6 @@ class InfoPanel(
     private companion object {
         const val WEATHER_CHECK_MS = 10 * 60 * 1000L
         const val OVERDUE_MIN = 10
+        const val RING_DP = 88f
     }
 }

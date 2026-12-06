@@ -11,14 +11,18 @@ import dev.mrrosoff.tv.dot.R
 import dev.mrrosoff.tv.dot.dots.DotTextView
 import dev.mrrosoff.tv.dot.home.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.seconds
 
-/** A dot-matrix tab that drops from the top edge near the right corner, over whatever is on screen. */
+/** A dot-matrix tab that drops from the top edge near the right corner, over whatever is on screen; one at a time. */
 class Banner(private val service: AccessibilityService) {
 
     private val windows = service.getSystemService(WindowManager::class.java)
 
-    suspend fun show(message: String) {
+    suspend fun show(message: String) = showing.withLock { drop(message) }
+
+    private suspend fun drop(message: String) {
         val text = DotTextView(service).apply {
             text = message
             pitch = service.dp(3f)
@@ -55,6 +59,8 @@ class Banner(private val service: AccessibilityService) {
     }
 
     private companion object {
+        /** Shared by every banner, so laundry and the printer finishing together queue up rather than overlap. */
+        val showing = Mutex()
         const val ANIM_MS = 320L
         val SHOWN = 5.seconds
     }

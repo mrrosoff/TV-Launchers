@@ -18,17 +18,22 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The household's Home Assistant, from ha_url and ha_token in the TV's personal.properties. One client for the
- * whole app, shared by the integrations: [Lights] and [Laundry].
+ * whole app, shared by the integrations: [Lights], [Laundry] and [Printer].
  */
 class HomeAssistant private constructor(context: Context) {
 
@@ -71,6 +76,22 @@ class HomeAssistant private constructor(context: Context) {
         }
         if (response.status.isSuccess()) response.bodyAsText() else null
     }.getOrNull()
+
+    /**
+     * Keeps [trigger] subscribed for as long as the caller runs, reconnecting with backoff. [connected] runs before
+     * each subscription, so the caller can catch up on what it missed while disconnected.
+     */
+    suspend fun watch(trigger: JsonObject, connected: suspend () -> Unit, onFire: suspend (JsonObject) -> Unit) {
+        var wait = 5.seconds
+        while (currentCoroutineContext().isActive) {
+            val since = TimeSource.Monotonic.markNow()
+            connected()
+            subscribe(trigger, onFire)
+            if (since.elapsedNow() > 1.minutes) wait = 5.seconds
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(2.minutes)
+        }
+    }
 
     /** Runs [onFire] with the trigger's variables each time [trigger] fires; returns when the connection drops. */
     suspend fun subscribe(trigger: JsonObject, onFire: suspend (JsonObject) -> Unit) {

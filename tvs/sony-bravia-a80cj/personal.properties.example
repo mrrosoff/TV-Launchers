@@ -11,3 +11,5 @@ birthdays=Alex:01-31,Sam:12-02
 # Laundry: a banner when one of these sensors turns "done".
 # ha_washer=sensor.washer_status
 # ha_dryer=sensor.dryer_status
+# 3D printer (ha-bambulab): a banner when a print finishes or fails. The entity prefix, as Muni-Display's HA_PRINTER.
+# ha_printer=basement_greedo

@@ -7,11 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -22,9 +18,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * Laundry integration: a banner when the washer (ha_washer) or dryer (ha_dryer) finishes while the TV is on.
@@ -32,7 +25,7 @@ import kotlin.time.TimeSource
  * - Washer done while the dryer runs: nothing yet; the dryer finishing then says "Laundry done".
  * - Dryer done in one of tv.properties' movie_apps: waits until another app is in front.
  *
- * It also keeps [LaundryProgress] current, from the same entities Muni-Display reads.
+ * It also keeps [Progress] current, from the same entities Muni-Display reads.
  */
 class Laundry(private val service: AccessibilityService) {
 
@@ -42,7 +35,6 @@ class Laundry(private val service: AccessibilityService) {
     private val banner = Banner(service)
     private val power = service.getSystemService(PowerManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val showing = Mutex()
 
     private val status = mutableMapOf<String, String>()
     private var inMovie = false
@@ -51,18 +43,12 @@ class Laundry(private val service: AccessibilityService) {
     fun start() {
         if (!ha.enabled || washer.isEmpty() || dryer.isEmpty()) return
         scope.launch {
-            var wait = 5.seconds
-            while (isActive) {
-                val connected = TimeSource.Monotonic.markNow()
+            ha.watch(trigger(), connected = {
                 for (sensor in listOf(washer, dryer)) {
                     ha.state(sensor)?.get("state")?.jsonPrimitive?.content?.let { status[sensor] = it }
                 }
                 refreshProgress()
-                ha.subscribe(trigger()) { changed(it) }
-                if (connected.elapsedNow() > 1.minutes) wait = 5.seconds
-                delay(wait)
-                wait = (wait * 2).coerceAtMost(2.minutes)
-            }
+            }) { changed(it) }
         }
     }
 
@@ -106,16 +92,16 @@ class Laundry(private val service: AccessibilityService) {
     }
 
     private fun show(text: String) {
-        if (power.isInteractive) scope.launch { showing.withLock { banner.show(text) } }
+        if (power.isInteractive) scope.launch { banner.show(text) }
     }
 
     private suspend fun refreshProgress() {
         val json = ha.template(progressTemplate())?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() } ?: return
-        LaundryProgress.publish(listOf("washer" to "Washer", "dryer" to "Dryer").mapNotNull { (key, name) ->
+        Progress.publish(Progress.Source.LAUNDRY, listOf("washer" to R.string.washer, "dryer" to R.string.dryer).mapNotNull { (key, name) ->
             if (json[key]?.jsonPrimitive?.content != "running") return@mapNotNull null
             val start = json["${key}_start"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
             val expected = json["${key}_expected"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0
-            LaundryProgress.Run(name, (start * 1000).toLong(), expected.toInt())
+            Progress.Run.timed(service.getString(name), (start * 1000).toLong(), expected.toInt())
         })
     }
 

@@ -53,7 +53,7 @@ class MainActivity : Activity(), WheelView.Listener {
         ambience = Ambience(this, prefs, handler, glow, listOf(wheel, glow, findViewById(R.id.info)))
         idle = IdleMode(
             this, handler, field, wheel, glow, findViewById(R.id.clock),
-            listOf(R.id.occasion, R.id.date, R.id.weather, R.id.laundry).map { findViewById<View>(it) },
+            listOf(R.id.occasion, R.id.date, R.id.weather, R.id.progress).map { findViewById<View>(it) },
         ) { wheel.hasFocus() && !inputs.isOpen }
         previewFrom(intent)
 

@@ -18,8 +18,13 @@ Optional. Set `ha_url` and `ha_token` (a long-lived access token) in the TV's `p
   back when you leave it or turn the TV off.
 - **Laundry:** `ha_washer` and `ha_dryer` (sensors that turn `done`) show a five-second banner over any app.
   A washer finishing while the dryer runs waits, and becomes "Laundry done" when the dryer finishes. The
-  dryer's own banner waits while one of `tv.properties`' `movie_apps` is on. While a machine runs, Home shows
-  the time left under the weather, from the same entities as Muni-Display.
+  dryer's own banner waits while one of `tv.properties`' `movie_apps` is on.
+- **3D printer:** `ha_printer`, a Bambu Lab printer's entity prefix in [ha-bambulab](https://github.com/greghesp/ha-bambulab)
+  (as Muni-Display's `HA_PRINTER`: `basement_greedo` for `sensor.basement_greedo_print_status`). "Print done"
+  waits out a movie like the dryer; "Print failed" shows at once.
+- **Progress:** while the washer, dryer or printer runs, Home shows a ring of dots for each under the weather,
+  filling as it goes, with the time left inside, from the same entities as Muni-Display. Laundry past its
+  expected time counts minutes over, red from 10 over; a print stopped for help (out of filament, a clog) is red.
 
 New integrations go in `src/homeassistant/`.
 
