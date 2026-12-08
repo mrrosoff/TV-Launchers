@@ -19,6 +19,7 @@ import dev.mrrosoff.tv.dot.data.Occasion
 import dev.mrrosoff.tv.dot.data.Occasions
 import dev.mrrosoff.tv.dot.data.Prefs
 import dev.mrrosoff.tv.dot.data.Weather
+import dev.mrrosoff.tv.dot.dots.DotIconView
 import dev.mrrosoff.tv.dot.dots.DotRingView
 import dev.mrrosoff.tv.dot.dots.DotTextView
 import dev.mrrosoff.tv.dot.dots.ParticleView
@@ -46,7 +47,7 @@ class InfoPanel(
     private val clock: DotTextView = activity.findViewById(R.id.clock)
     private val date: DotTextView = activity.findViewById(R.id.date)
     private val weather: View = activity.findViewById(R.id.weather)
-    private val weatherIcon: ImageView = activity.findViewById(R.id.weather_icon)
+    private val weatherIcon: DotIconView = activity.findViewById(R.id.weather_icon)
     private val temperature: DotTextView = activity.findViewById(R.id.temperature)
     private val condition: DotTextView = activity.findViewById(R.id.condition)
     private val particles: ParticleView = activity.findViewById(R.id.particles)
@@ -167,11 +168,14 @@ class InfoPanel(
                 numberColor = activity.getColor(if (alarm) R.color.overdue else R.color.text),
                 unit = unit,
                 label = if (run.paused) activity.getString(R.string.paused, run.name) else run.name,
-            ), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            ), wrap().apply {
                 if (i > 0) marginStart = activity.dp(28f).toInt()
             })
         }
     }
+
+    /** A vertical LinearLayout's children fill its width by default, which would draw them from its left edge. */
+    private fun wrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
 
     /** Minutes up to 99, then whole hours, as Muni-Display shows them. */
     private fun timeLeft(minutes: Int): Pair<String, String> =
@@ -187,13 +191,13 @@ class InfoPanel(
                 text = number
                 pitch = activity.dp(3f)
                 color = numberColor
-            })
+            }, wrap())
             if (unit.isNotEmpty()) addView(DotTextView(activity).apply {
                 text = unit
                 pitch = activity.dp(1.3f)
                 color = activity.getColor(R.color.text_faint)
                 setPadding(0, activity.dp(5f).toInt(), 0, 0)
-            })
+            }, wrap())
         }
         val ring = FrameLayout(activity).apply {
             addView(DotRingView(activity).apply {
@@ -207,13 +211,13 @@ class InfoPanel(
         return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(ring)
+            addView(ring, wrap())
             addView(DotTextView(activity).apply {
                 text = label
                 pitch = activity.dp(1.8f)
                 color = activity.getColor(R.color.text_faint)
                 setPadding(0, activity.dp(12f).toInt(), 0, 0)
-            })
+            }, wrap())
         }
     }
 
@@ -222,7 +226,7 @@ class InfoPanel(
             weather.visibility = View.GONE
             return
         }
-        weatherIcon.setImageResource(Weather.icon(now.code, now.isDay))
+        weatherIcon.icon = Weather.icon(now.code, now.isDay)
         temperature.text = activity.getString(R.string.degrees, now.temperature)
         condition.text = Weather.describe(activity, now.code)
         weather.visibility = View.VISIBLE

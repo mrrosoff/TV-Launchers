@@ -2,6 +2,7 @@ package dev.mrrosoff.tv.dot.data
 
 import android.content.Context
 import dev.mrrosoff.tv.dot.R
+import dev.mrrosoff.tv.dot.dots.DotIcon
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -49,16 +50,16 @@ object Weather {
     }
 
     /** A Lucide weather icon for a WMO code. */
-    fun icon(code: Int, isDay: Boolean = true): Int = when (code) {
-        0 -> if (isDay) R.drawable.ic_sun else R.drawable.ic_moon
-        1, 2 -> if (isDay) R.drawable.ic_cloud_sun else R.drawable.ic_cloud_moon
-        3 -> R.drawable.ic_cloud
-        45, 48 -> R.drawable.ic_cloud_fog
-        in 51..57 -> R.drawable.ic_cloud_drizzle
-        in 61..67, in 80..82 -> R.drawable.ic_cloud_rain
-        in 71..77, 85, 86 -> R.drawable.ic_cloud_snow
-        in 95..99 -> R.drawable.ic_cloud_lightning
-        else -> R.drawable.ic_cloud
+    fun icon(code: Int, isDay: Boolean = true): DotIcon = when (code) {
+        0 -> if (isDay) DotIcon.SUN else DotIcon.MOON
+        1, 2 -> if (isDay) DotIcon.CLOUD_SUN else DotIcon.CLOUD_MOON
+        3 -> DotIcon.CLOUD
+        45, 48 -> DotIcon.CLOUD_FOG
+        in 51..57 -> DotIcon.CLOUD_DRIZZLE
+        in 61..67, in 80..82 -> DotIcon.CLOUD_RAIN
+        in 71..77, 85, 86 -> DotIcon.CLOUD_SNOW
+        in 95..99 -> DotIcon.CLOUD_LIGHTNING
+        else -> DotIcon.CLOUD
     }
 
     /** WMO weather codes, as Open-Meteo reports them, in a few words. */

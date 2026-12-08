@@ -90,13 +90,12 @@
             android:orientation="horizontal"
             android:visibility="gone">
 
-            <ImageView
+            <dev.mrrosoff.tv.dot.dots.DotIconView
                 android:id="@+id/weather_icon"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:layout_marginEnd="12dp"
-                android:importantForAccessibility="no"
-                android:tint="@color/text" />
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="16dp"
+                android:importantForAccessibility="no" />
 
             <dev.mrrosoff.tv.dot.dots.DotTextView
                 android:id="@+id/temperature"
