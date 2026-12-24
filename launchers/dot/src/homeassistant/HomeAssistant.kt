@@ -13,6 +13,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -33,7 +34,7 @@ import kotlin.time.TimeSource
 
 /**
  * The household's Home Assistant, from ha_url and ha_token in the TV's personal.properties. One client for the
- * whole app, shared by the integrations: [Lights], [Laundry] and [Printer].
+ * whole app, shared by the integrations: [Lights], [Laundry], [Printer] and [NowPlaying].
  */
 class HomeAssistant private constructor(context: Context) {
 
@@ -55,6 +56,15 @@ class HomeAssistant private constructor(context: Context) {
         }
         if (!response.status.isSuccess()) return null
         Json.parseToJsonElement(response.bodyAsText()).jsonObject
+    }.getOrNull()
+
+    /** A file Home Assistant serves, such as a media player's entity_picture (a path on Home Assistant). */
+    suspend fun bytes(path: String): ByteArray? = runCatching {
+        val response = client.get(if (path.startsWith("http")) path else "$url$path") {
+            bearerAuth(token)
+            timeout { requestTimeoutMillis = IMAGE_TIMEOUT_MS }
+        }
+        if (response.status.isSuccess()) response.readBytes() else null
     }.getOrNull()
 
     suspend fun service(domain: String, name: String, body: JsonObject): Boolean = runCatching {
@@ -121,6 +131,7 @@ class HomeAssistant private constructor(context: Context) {
 
     companion object {
         private const val TIMEOUT_MS = 1500L
+        private const val IMAGE_TIMEOUT_MS = 5000L
         @Volatile private var shared: HomeAssistant? = null
 
         fun get(context: Context): HomeAssistant =

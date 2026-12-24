@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.drawable.Drawable
+import dev.mrrosoff.tv.dot.photos.PhotosActivity
 import java.text.Collator
 
 class App(val packageName: String, val label: String, private val info: ActivityInfo) {
@@ -15,8 +16,9 @@ class App(val packageName: String, val label: String, private val info: Activity
         return info.loadBanner(pm) ?: info.applicationInfo.loadBanner(pm) ?: info.loadIcon(pm)
     }
 
+    /** Dot's own entries (Photos) by component: the package's launch intent would be Home itself. */
     fun launchIntent(context: Context): Intent =
-        (context.packageManager.getLeanbackLaunchIntentForPackage(packageName)
+        (context.packageManager.getLeanbackLaunchIntentForPackage(packageName).takeIf { packageName != context.packageName }
             ?: Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
                 .setComponent(ComponentName(packageName, info.name)))
@@ -25,7 +27,7 @@ class App(val packageName: String, val label: String, private val info: Activity
 
 object Apps {
 
-    /** Every app with a TV launcher entry, one per package, alphabetical by name. */
+    /** Every app with a TV launcher entry, one per package, alphabetical by name; of Dot's own, only Photos. */
     fun load(context: Context, hidden: Set<String>): List<App> {
         val pm = context.packageManager
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
@@ -33,7 +35,8 @@ object Apps {
         val apps = ArrayList<App>()
         for (ri in pm.queryIntentActivities(query, 0)) {
             val pkg = ri.activityInfo.packageName
-            if (pkg == context.packageName || pkg in hidden || !seen.add(pkg)) continue
+            if (pkg == context.packageName && ri.activityInfo.name != PhotosActivity::class.java.name) continue
+            if (pkg in hidden || !seen.add(pkg)) continue
             val label = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
             apps += App(pkg, label, ri.activityInfo)
         }

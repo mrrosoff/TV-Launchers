@@ -5,7 +5,10 @@ An LED dot-matrix home screen for Android TV / Google TV. Kotlin, Android 8 and 
 - **Wheel:** apps on an endless arc in their brand colours. Up/Down spin, OK opens, hold OK for settings.
 - **Time and weather:** from Open-Meteo, located by IP.
 - **Remote:** on Home, Input opens an Inputs menu and the gear opens Settings.
-- **Idle:** after 90 seconds untouched, everything but the clock fades and the clock moves to the middle.
+- **Photos:** an entry on the wheel that starts the TV's screensaver now; on Google TV that's Ambient mode's
+  Google Photos slideshow. Home going idle starts it too (Home screen settings → *When idle: Photos*).
+- **Idle:** after 90 seconds untouched, the photos start; with *When idle: Photos* off, or no screensaver,
+  everything but the clock fades and the clock moves to the middle.
 - **Background and themes:** a slow dot-grid wave, burn-in drift, and seasonal themes (`src/data/Occasions.kt`).
 
 ## Home Assistant
@@ -25,6 +28,12 @@ Optional. Set `ha_url` and `ha_token` (a long-lived access token) in the TV's `p
 - **Progress:** while the washer, dryer or printer runs, Home shows a ring of dots for each under the weather,
   filling as it goes, with the time left inside, from the same entities as Muni-Display. Laundry past its
   expected time counts minutes over, red from 10 over; a print stopped for help (out of filament, a clog) is red.
+
+- **Now playing:** `ha_speaker`, a `media_player` (a Sonos), shows the song (album art, title, artist) low in
+  the middle of the screensaver's photos, and music starting while Home is on screen starts the photos. A
+  soundbar playing the TV's own sound isn't music. For the OLED the card is dimmed, drifts every 40 seconds,
+  fades out between songs and leaves six seconds after the music stops. It draws through `KeyService`, so the
+  remote-button service must be on, as for the banners.
 
 New integrations go in `src/homeassistant/`.
 

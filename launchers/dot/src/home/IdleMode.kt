@@ -10,7 +10,7 @@ import dev.mrrosoff.tv.dot.dots.DotFieldView
 import kotlin.random.Random
 
 /**
- * After [IDLE_AFTER_MS] untouched on Home, the wheel and everything but the clock fade away, the clock glides
+ * After [IDLE_AFTER_MS] untouched on Home, [instead] gets the first go (the photo slideshow). If it declines, the wheel and everything but the clock fade away, the clock glides
  * to the middle and grows, and the dot field gets brighter and quicker. While idle the clock drifts a little, for the OLED.
  * Any button wakes Home again; [MainActivity] swallows that press so it only wakes.
  */
@@ -25,6 +25,8 @@ class IdleMode(
     private val others: List<View>,
     /** Whether Home is in a state to go idle (the wheel focused, no menu open). */
     private val allowed: () -> Boolean,
+    /** Something to do in place of the idle clock; true if it did. */
+    private val instead: () -> Boolean,
 ) {
     var idle = false
         private set
@@ -36,7 +38,13 @@ class IdleMode(
     private var wheelX = 0f
     private var energy: ValueAnimator? = null
 
-    private val enter = Runnable { if (allowed()) enter() else touch() }
+    private val enter = Runnable {
+        when {
+            !allowed() -> touch()
+            // The slideshow pauses Home, and Home's return starts the countdown again.
+            !instead() -> enter()
+        }
+    }
     private val drift = Runnable { drift() }
 
     /** Something happened on Home: start the countdown again. */

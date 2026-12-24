@@ -22,6 +22,7 @@ import dev.mrrosoff.tv.dot.data.Prefs
 import dev.mrrosoff.tv.dot.data.TvConfig
 import dev.mrrosoff.tv.dot.dots.DotFieldView
 import dev.mrrosoff.tv.dot.homeassistant.Lights
+import dev.mrrosoff.tv.dot.photos.Photos
 import dev.mrrosoff.tv.dot.remote.KeyService
 
 /** Home: the app wheel on the left, [InfoPanel] on the right. Hold OK on the wheel for Home screen settings. */
@@ -54,7 +55,9 @@ class MainActivity : Activity(), WheelView.Listener {
         idle = IdleMode(
             this, handler, field, wheel, glow, findViewById(R.id.clock),
             listOf(R.id.occasion, R.id.date, R.id.weather, R.id.progress).map { findViewById<View>(it) },
-        ) { wheel.hasFocus() && !inputs.isOpen }
+            allowed = { wheel.hasFocus() && !inputs.isOpen },
+            instead = { prefs.idlePhotos && Photos.start(this) },
+        )
         previewFrom(intent)
 
         wheel.listener = this

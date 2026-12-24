@@ -15,7 +15,7 @@ import dev.mrrosoff.tv.dot.data.TvConfig
 import dev.mrrosoff.tv.dot.dots.DotTextView
 import dev.mrrosoff.tv.dot.remote.KeyService
 
-/** Home screen settings on the TV: burn-in care, the remote buttons, and which apps the wheel shows. */
+/** Home screen settings on the TV: burn-in care, idle photos, the remote buttons, and which apps the wheel shows. */
 class HomeSettingsActivity : Activity() {
 
     private lateinit var prefs: Prefs
@@ -41,6 +41,7 @@ class HomeSettingsActivity : Activity() {
             MenuRows.setDetail(row, themeLabel())
         }.also { list.addView(it) }
         toggle(R.string.pixel_shift, { prefs.pixelShift }, { prefs.pixelShift = it })
+        toggle(R.string.idle_photos, { prefs.idlePhotos }, { prefs.idlePhotos = it })
         toggle(R.string.input_key, { prefs.inputKey }, { prefs.inputKey = it })
         toggle(R.string.settings_key, { prefs.settingsKey }, { prefs.settingsKey = it })
         rows += MenuRows.make(this, getString(R.string.default_home)) {

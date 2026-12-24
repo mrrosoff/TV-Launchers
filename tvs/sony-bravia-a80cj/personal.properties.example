@@ -13,3 +13,6 @@ birthdays=Alex:01-31,Sam:12-02
 # ha_dryer=sensor.dryer_status
 # 3D printer (ha-bambulab): a banner when a print finishes or fails. The entity prefix, as Muni-Display's HA_PRINTER.
 # ha_printer=basement_greedo
+# Music (a Sonos or other media_player): while the photo slideshow is up, the song shows at the bottom, and music
+# starting while Home is on screen starts the slideshow. Playing the TV's own sound doesn't count.
+# ha_speaker=media_player.living_room

@@ -20,6 +20,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("pixel_shift", true)
         set(v) = p.edit().putBoolean("pixel_shift", v).apply()
 
+    /** Home going idle starts the photo slideshow (the screensaver) rather than the big clock. */
+    var idlePhotos: Boolean
+        get() = p.getBoolean("idle_photos", true)
+        set(v) = p.edit().putBoolean("idle_photos", v).apply()
+
     var inputKey: Boolean
         get() = p.getBoolean("input_key", true)
         set(v) = p.edit().putBoolean("input_key", v).apply()
