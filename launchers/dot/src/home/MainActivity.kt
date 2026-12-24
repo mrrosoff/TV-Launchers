@@ -147,10 +147,26 @@ class MainActivity : Activity(), WheelView.Listener {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (inputs.isOpen) inputs.close() else wheel.requestFocus()
+            // Acted on at release, and only if pressed here too: the Back that leaves an app lands its
+            // release on Home, and mustn't start the photos.
+            event.startTracking()
             return true // the home screen never closes
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /** Back closes the Inputs menu, brings focus back to the wheel, or else starts the photo slideshow. */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (!event.isTracking || event.isCanceled) return true
+            when {
+                inputs.isOpen -> inputs.close()
+                !wheel.hasFocus() -> wheel.requestFocus()
+                !Photos.start(this) -> Toast.makeText(this, R.string.no_screensaver, Toast.LENGTH_SHORT).show()
+            }
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onSelected(app: App, index: Int, byUser: Boolean) {

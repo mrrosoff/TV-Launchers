@@ -20,8 +20,6 @@ object BrandColors {
         "com.apple.atve.androidtv.appletv" to 0xFFF5F5F7,
         "com.apple.atve.sony.appletv" to 0xFFF5F5F7,
         "com.spotify.tv.android" to 0xFF1ED760,
-        // Photos, Dot's own entry: a warm sunset.
-        "dev.mrrosoff.tv.dot" to 0xFFFFA65C,
     ).mapValues { it.value.toInt() }
 
     fun of(packageName: String, banner: () -> Drawable?): Int =

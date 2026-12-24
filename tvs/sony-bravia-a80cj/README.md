@@ -53,7 +53,8 @@ a factory reset (**Settings → System → About → Reset**) undoes everything,
   wins Home (see below), so turning it on takes Home back from Dot. Naming the app is the clean workaround;
   Dot ships no voice search of its own.
 - **Screensaver and standby:** Google TV's ambient screensaver starts after 10 minutes idle and the TV goes to
-  standby after 30, with the new launcher as Home.
+  standby after an hour (raised from 30 minutes: `tv settings put secure sleep_timeout 3600000`). Music on the
+  living room speaker holds standby off while the photos are up; see Dot's README.
 - **Screensaver albums:** Ambient mode shows Google Photos albums, but its album picker needs Google's launcher.
   With `launcherx` off, **Adjust albums** closes before it draws, and the Google Home app can't find the TV
   because `setupwraith` is off too. To change albums, turn both on for a few minutes:

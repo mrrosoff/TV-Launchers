@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.PowerManager
+import android.provider.Settings
 import dev.mrrosoff.tv.dot.R
 import dev.mrrosoff.tv.dot.photos.Photos
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +25,8 @@ import kotlinx.serialization.json.put
 /**
  * Music on the living room speaker (ha_speaker, a Sonos media_player). While the screensaver's photos are up,
  * [NowPlayingCard] shows the song over them; and music starting while Home is on screen starts the photos.
- * The speaker playing the TV's own sound (a soundbar on its TV input) isn't music.
+ * The speaker playing the TV's own sound (a soundbar on its TV input) isn't music. Music over the photos also
+ * keeps the TV from standby, for up to four hours; see [keepAwake].
  */
 class NowPlaying(private val service: AccessibilityService, private val homeVisible: () -> Boolean) {
 
@@ -42,6 +44,8 @@ class NowPlaying(private val service: AccessibilityService, private val homeVisi
     private var artJob: Job? = null
     private var stopping: Job? = null
     private var dreaming = false
+    /** Holding standby off while music plays over the photos; see [keepAwake]. */
+    private var keeping: Job? = null
 
     fun start() {
         if (!ha.enabled || entity.isEmpty()) return
@@ -54,6 +58,7 @@ class NowPlaying(private val service: AccessibilityService, private val homeVisi
 
     fun stop() {
         card.hide(now = true)
+        keepAwake(false)
         scope.cancel()
     }
 
@@ -116,7 +121,42 @@ class NowPlaying(private val service: AccessibilityService, private val homeVisi
     private fun showOrHide() {
         val t = track
         if (dreaming && t != null) card.show(t, art.takeIf { artFor == t.picture }) else card.hide()
+        keepAwake(dreaming && t != null)
     }
+
+    /**
+     * Music over the photos holds off standby. A screen wake lock alone doesn't: the TV still sleeps from its
+     * screensaver once the standby timer runs out. But letting go of one with ON_AFTER_RELEASE counts as user
+     * activity, which restarts that timer without ending the screensaver. So: one such touch every few minutes
+     * while music plays, and one last touch when it stops, so the TV sleeps [sleepTimeout] after the music. The
+     * touches end [sleepTimeout] before [MUSIC_CAP_MS], so the TV sleeps at the cap at the latest.
+     */
+    private fun keepAwake(on: Boolean) {
+        if (!on) {
+            if (keeping?.isActive == true) touch()
+            keeping?.cancel()
+            keeping = null
+            return
+        }
+        if (keeping != null) return
+        keeping = scope.launch {
+            val timeout = sleepTimeout()
+            val until = System.currentTimeMillis() + MUSIC_CAP_MS - timeout
+            val every = (timeout / 3).coerceIn(10_000L, TOUCH_MS)
+            while (System.currentTimeMillis() < until) {
+                touch()
+                delay(every)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION") // Only a screen lock's release counts as activity.
+    private fun touch() = power.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE, "dot:music")
+        .run { acquire(1000); release() }
+
+    /** The TV's standby timer (Settings → System → Power & Energy); never sleeping counts as none. */
+    private fun sleepTimeout(): Long =
+        Settings.Secure.getLong(service.contentResolver, "sleep_timeout", -1L).coerceIn(0L, MUSIC_CAP_MS - 60_000L)
 
     /** Down to about twice the card's size: album art can arrive at 640 px and more. */
     private fun decode(bytes: ByteArray): Bitmap? {
@@ -129,6 +169,8 @@ class NowPlaying(private val service: AccessibilityService, private val homeVisi
 
     private companion object {
         const val STOP_GRACE_MS = 6000L
+        const val MUSIC_CAP_MS = 4 * 60 * 60 * 1000L
+        const val TOUCH_MS = 5 * 60 * 1000L
         const val ART_PX = 240
     }
 }
