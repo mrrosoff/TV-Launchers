@@ -26,9 +26,11 @@ object Occasions {
     private const val RED = 0xFFFF3B3B.toInt()
     private const val GOLD = 0xFFFFC83D.toInt()
     private const val PINK = 0xFFFF5FA2.toInt()
+    private const val CRANBERRY = 0xFFFF5A52.toInt()
+    private const val PINE = 0xFF2FBF71.toInt()
 
     /** Ids accepted by [preview], in the order Home screen settings cycles through them. */
-    val previewIds = listOf("", "halloween", "holidays", "newyear", "july4", "birthday")
+    val previewIds = listOf("", "halloween", "holidays", "christmas", "newyear", "july4", "birthday")
 
     /**
      * The occasion for [day], or null on an ordinary day. Birthdays come first; [birthdays] is
@@ -40,6 +42,7 @@ object Occasions {
         birthday(month, date, birthdays)?.let { return it }
         return when {
             month == 10 && date in 24..31 -> halloween()
+            month == 12 && date == 25 -> christmas()
             month == 12 && date in 18..30 -> holidays()
             month == 12 && date == 31 || month == 1 && date == 1 -> newYear()
             month == 7 && date == 4 -> july4()
@@ -51,6 +54,7 @@ object Occasions {
     fun preview(id: String, birthdays: String): Occasion? = when (id) {
         "halloween" -> halloween()
         "holidays" -> holidays()
+        "christmas" -> christmas()
         "newyear" -> newYear()
         "july4" -> july4()
         "birthday" -> birthdayFor(parse(birthdays).firstOrNull()?.first ?: "you")
@@ -70,6 +74,7 @@ object Occasions {
 
     private fun halloween() = Occasion("halloween", "Happy Halloween", ORANGE, PURPLE, R.drawable.ic_ghost, ParticleView.Effect.BATS)
     private fun holidays() = Occasion("holidays", "Happy holidays", ICE, BLUE, R.drawable.ic_snowflake, ParticleView.Effect.SNOW)
+    private fun christmas() = Occasion("christmas", "Merry Christmas", CRANBERRY, PINE, R.drawable.ic_tree, ParticleView.Effect.SNOW)
     private fun newYear() = Occasion("newyear", "Happy new year", GOLD, ICE, R.drawable.ic_sparkles, ParticleView.Effect.SNOW)
     private fun july4() = Occasion("july4", "Happy 4th of July", RED, BLUE, R.drawable.ic_star, ParticleView.Effect.FIREWORKS)
     private fun birthdayFor(name: String) = Occasion("birthday", "Happy birthday $name", GOLD, PINK, R.drawable.ic_cake, ParticleView.Effect.CONFETTI)
