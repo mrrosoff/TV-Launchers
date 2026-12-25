@@ -23,8 +23,6 @@
     <string name="weather_snow_showers">Snow showers</string>
     <string name="weather_thunderstorms">Thunderstorms</string>
     <string name="degrees">%1$d°</string>
-    <string name="theme">Theme</string>
-    <string name="theme_auto">By date</string>
     <string name="pixel_shift">Burn-in care (pixel shift)</string>
     <string name="input_key">Input button: Home inputs</string>
     <string name="settings_key">Gear button: Settings</string>

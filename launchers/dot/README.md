@@ -48,4 +48,4 @@ New integrations go in `src/homeassistant/`.
 Tests: `./gradlew testReleaseUnitTest`; GitHub runs them and a generic build on each push.
 
 Preview a theme: `tools/tv.py 'am start -n dev.mrrosoff.tv.dot/.home.MainActivity --es preview_theme halloween'`
-(`newyearseve` counts down from 75 seconds; `''` goes back to the calendar).
+(`newyearseve` counts down from 75 seconds). It lasts until Home is left.

@@ -55,11 +55,6 @@ class Prefs(context: Context) {
 
     fun setWeather(json: String) = p.edit().putString("weather", json).putLong("weather_at", System.currentTimeMillis()).apply()
 
-    /** A theme to show regardless of the date ("" follows the calendar); see [Occasions.previewIds]. */
-    var themePreview: String
-        get() = p.getString("theme_preview", "").orEmpty()
-        set(v) = p.edit().putString("theme_preview", v).apply()
-
     fun register(listener: SharedPreferences.OnSharedPreferenceChangeListener) = p.registerOnSharedPreferenceChangeListener(listener)
     fun unregister(listener: SharedPreferences.OnSharedPreferenceChangeListener) = p.unregisterOnSharedPreferenceChangeListener(listener)
 }

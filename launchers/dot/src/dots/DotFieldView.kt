@@ -17,7 +17,8 @@ import kotlin.math.sin
  * waves and brightens them, for idle mode. The dots dim toward the left edge, where the wheel's glow is.
  *
  * Dots are sorted into [LEVELS] brightness steps and each step is one drawPoints call, so a frame is a
- * handful of draw calls however many dots there are. Runs at about 20 fps, and only while [running].
+ * handful of draw calls however many dots there are. Runs at about 20 fps, or at [ParticleView]'s pace on a
+ * themed day (see [FrameClock]), and only while [running].
  */
 class DotFieldView @JvmOverloads constructor(
     context: Context,
@@ -27,7 +28,7 @@ class DotFieldView @JvmOverloads constructor(
     var running = false
         set(value) {
             field = value
-            if (value) postInvalidateOnAnimation()
+            if (value) FrameClock.start(this, FRAME_MS) else FrameClock.stop(this)
         }
 
     /** 0 on Home, 1 in idle mode. */
@@ -73,6 +74,11 @@ class DotFieldView @JvmOverloads constructor(
         for (i in 0 until LEVELS) buckets[i] = FloatArray(n * 2)
     }
 
+    override fun onDetachedFromWindow() {
+        FrameClock.stop(this)
+        super.onDetachedFromWindow()
+    }
+
     override fun onDraw(canvas: Canvas) {
         if (xs.isEmpty()) return
         val t = (System.nanoTime() - start) / 1e9f
@@ -103,7 +109,6 @@ class DotFieldView @JvmOverloads constructor(
             paint.strokeWidth = baseDiameter * (0.85f + 0.4f * f)
             canvas.drawPoints(buckets[level], 0, counts[level] * 2, paint)
         }
-        if (running) postInvalidateDelayed(FRAME_MS)
     }
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)

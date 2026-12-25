@@ -59,6 +59,12 @@ class InfoPanel(
         clock.morph = true
     }
 
+    /** A theme shown whatever the date, for trying one out over ADB; forgotten once Home is left. */
+    var preview = ""
+        set(id) {
+            field = id
+            applyOccasion()
+        }
     private var occasionDay = -1
     private var visible = false
 
@@ -83,6 +89,7 @@ class InfoPanel(
 
     fun stop() {
         activity.unregisterReceiver(clockReceiver)
+        preview = ""
         handler.removeCallbacks(countdownTick)
         scope.cancel()
     }
@@ -97,11 +104,11 @@ class InfoPanel(
         val today = Calendar.getInstance()
         occasionDay = today.get(Calendar.DAY_OF_YEAR)
         val birthdays = activity.getString(R.string.birthdays)
-        val o = prefs.themePreview.takeIf { it.isNotEmpty() }?.let { Occasions.preview(it, birthdays) }
+        val o = preview.takeIf { it.isNotEmpty() }?.let { Occasions.preview(it, birthdays) }
             ?: Occasions.on(today, birthdays)
         midnight = when {
             o?.id != Occasions.NEW_YEARS_EVE -> null
-            prefs.themePreview.isEmpty() -> Countdown.nextYear(today)
+            preview.isEmpty() -> Countdown.nextYear(today)
             else -> (today.clone() as Calendar).apply { add(Calendar.MILLISECOND, PREVIEW_MS) }
         }
         show(o)
@@ -144,7 +151,7 @@ class InfoPanel(
             tick()
             return
         }
-        val year = if (prefs.themePreview.isEmpty()) end.get(Calendar.YEAR) else end.get(Calendar.YEAR) + 1
+        val year = if (preview.isEmpty()) end.get(Calendar.YEAR) else end.get(Calendar.YEAR) + 1
         if (left <= 60) {
             greeting.text = activity.getString(R.string.countdown_seconds, year)
             clock.text = left.toString()

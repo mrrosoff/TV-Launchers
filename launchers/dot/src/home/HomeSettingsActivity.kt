@@ -9,7 +9,6 @@ import android.view.View
 import android.widget.LinearLayout
 import dev.mrrosoff.tv.dot.R
 import dev.mrrosoff.tv.dot.data.Apps
-import dev.mrrosoff.tv.dot.data.Occasions
 import dev.mrrosoff.tv.dot.data.Prefs
 import dev.mrrosoff.tv.dot.data.TvConfig
 import dev.mrrosoff.tv.dot.dots.DotTextView
@@ -35,11 +34,6 @@ class HomeSettingsActivity : Activity() {
                 KeyService.ensureEnabled(this)
             }.also { list.addView(it) }
         }
-        rows += MenuRows.make(this, getString(R.string.theme), themeLabel()) { row ->
-            val ids = Occasions.previewIds
-            prefs.themePreview = ids[(ids.indexOf(prefs.themePreview) + 1) % ids.size]
-            MenuRows.setDetail(row, themeLabel())
-        }.also { list.addView(it) }
         toggle(R.string.pixel_shift, { prefs.pixelShift }, { prefs.pixelShift = it })
         toggle(R.string.idle_photos, { prefs.idlePhotos }, { prefs.idlePhotos = it })
         toggle(R.string.input_key, { prefs.inputKey }, { prefs.inputKey = it })
@@ -67,8 +61,6 @@ class HomeSettingsActivity : Activity() {
         MenuRows.chain(rows)
         rows.firstOrNull()?.requestFocus()
     }
-
-    private fun themeLabel() = prefs.themePreview.ifEmpty { getString(R.string.theme_auto) }
 
     private fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
 

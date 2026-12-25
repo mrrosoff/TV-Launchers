@@ -21,7 +21,7 @@ class ParticleView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : View(context, attrs) {
 
-    enum class Effect { NONE, SNOW, BATS, FIREWORKS, CONFETTI }
+    enum class Effect { NONE, SNOW, BATS, FIREWORKS, CONFETTI, HEARTS }
 
     private class Particle(
         var x: Float, var y: Float, var vx: Float, var vy: Float,
@@ -39,7 +39,7 @@ class ParticleView @JvmOverloads constructor(
         set(value) {
             field = value
             lastFrame = 0L
-            if (value) postInvalidateOnAnimation()
+            if (value) FrameClock.start(this, FRAME_MS) else FrameClock.stop(this)
         }
 
     fun show(effect: Effect, palette: IntArray) {
@@ -62,6 +62,7 @@ class ParticleView @JvmOverloads constructor(
             Effect.SNOW -> 70
             Effect.CONFETTI -> 60
             Effect.BATS -> 7
+            Effect.HEARTS -> 12
             else -> 0
         }
         repeat(count) { particles += spawn(Random.nextFloat() * height) }
@@ -83,7 +84,16 @@ class ParticleView @JvmOverloads constructor(
             it.vx = dp(22f + Random.nextFloat() * 18f) * if (it.x < 0) 1 else -1
             it.life = 0.55f
         }
+        Effect.HEARTS -> Particle(
+            Random.nextFloat() * width, y, 0f, -dp(10f + Random.nextFloat() * 14f),
+            dp(1.8f + Random.nextFloat() * 1.4f), colors.random(), phase = Random.nextFloat() * 6.28f,
+        ).also { it.life = 0.3f + Random.nextFloat() * 0.35f }
         else -> Particle(0f, 0f, 0f, 0f, 0f, 0)
+    }
+
+    override fun onDetachedFromWindow() {
+        FrameClock.stop(this)
+        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -94,10 +104,9 @@ class ParticleView @JvmOverloads constructor(
         when (effect) {
             Effect.FIREWORKS -> fireworks(canvas, dt, now)
             Effect.BATS -> bats(canvas, dt)
+            Effect.HEARTS -> hearts(canvas, dt)
             else -> falling(canvas, dt)
         }
-        // About 30 fps is plenty for drifting dots and halves the work of a full-rate animation.
-        if (running) postInvalidateDelayed(FRAME_MS)
     }
 
     private fun falling(canvas: Canvas, dt: Float) {
@@ -125,12 +134,31 @@ class ParticleView @JvmOverloads constructor(
             p.y += sin(p.phase * 0.25f) * dp(6f) * dt
             if (p.x < -dp(40f) || p.x > width + dp(40f)) particles[i] = spawn(0f)
             val shape = if (sin(p.phase) > 0) BAT_UP else BAT_DOWN
-            paint.color = p.color
-            paint.alpha = (255 * p.life).toInt()
-            shape.forEachIndexed { r, row ->
-                row.forEachIndexed { c, ch ->
-                    if (ch == '#') canvas.drawCircle(p.x + (c - row.length / 2f) * pitch, p.y + r * pitch, pitch * 0.36f, paint)
-                }
+            drawShape(canvas, shape, p, pitch)
+        }
+    }
+
+    /** Floating up from the bottom, swaying; [Particle.size] is the space between a heart's dots. */
+    private fun hearts(canvas: Canvas, dt: Float) {
+        val sway = dp(8f) * dt
+        for (p in particles) {
+            p.phase += dt
+            p.y += p.vy * dt
+            p.x += sin(p.phase) * sway
+            if (p.y < -HEART.size * p.size) {
+                p.y = height + p.size
+                p.x = Random.nextFloat() * width
+            }
+            drawShape(canvas, HEART, p, p.size)
+        }
+    }
+
+    private fun drawShape(canvas: Canvas, shape: Array<String>, p: Particle, pitch: Float) {
+        paint.color = p.color
+        paint.alpha = (255 * p.life).toInt()
+        shape.forEachIndexed { r, row ->
+            row.forEachIndexed { c, ch ->
+                if (ch == '#') canvas.drawCircle(p.x + (c - row.length / 2f) * pitch, p.y + r * pitch, pitch * 0.36f, paint)
             }
         }
     }
@@ -170,8 +198,10 @@ class ParticleView @JvmOverloads constructor(
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
 
     private companion object {
+        /** About 30 fps is plenty for drifting dots and halves the work of a full-rate animation. */
         const val FRAME_MS = 33L
         val BAT_UP = arrayOf("#.....#", "##.#.##", ".#####.", "..#.#..")
+        val HEART = arrayOf(".##.##.", "#######", "#######", ".#####.", "..###..", "...#...")
         val BAT_DOWN = arrayOf(".......", "...#...", ".#####.", "##.#.##")
     }
 }

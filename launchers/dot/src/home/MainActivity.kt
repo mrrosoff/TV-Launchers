@@ -229,10 +229,10 @@ class MainActivity : Activity(), WheelView.Listener {
         return apps.indexOfFirst { it.packageName == last }.coerceAtLeast(0)
     }
 
-    /** `am start -n dev.mrrosoff.tv.dot/.home.MainActivity --es preview_theme halloween` ("" for the calendar). */
+    /** `am start -n dev.mrrosoff.tv.dot/.home.MainActivity --es preview_theme halloween`, until Home is left. */
     private fun previewFrom(intent: Intent?) {
         val id = intent?.getStringExtra(EXTRA_PREVIEW_THEME) ?: return
-        if (id in Occasions.previewIds) prefs.themePreview = id
+        if (id in Occasions.previewIds) info.preview = id
     }
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -243,7 +243,6 @@ class MainActivity : Activity(), WheelView.Listener {
         when (key) {
             "hidden_apps" -> showApps()
             "pixel_shift" -> ambience.startDrift()
-            "theme_preview" -> info.applyOccasion()
         }
     }
 

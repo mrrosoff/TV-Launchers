@@ -142,19 +142,21 @@ class KeyService : AccessibilityService() {
             instance?.applyFilter()
         }
 
-        private fun component(context: Context) = ComponentName(context, KeyService::class.java).flattenToString()
-
         /** A force stop or reinstall turns accessibility services off; Home turns this one back on. */
         fun ensureEnabled(context: Context) {
             val prefs = Prefs(context)
             // The Home Assistant integrations run in this service too, whatever the remote's buttons are set to.
             if (!prefs.inputKey && !prefs.settingsKey && !HomeAssistant.get(context).enabled) return
             val cr = context.contentResolver
-            val me = component(context)
+            val me = ComponentName(context, KeyService::class.java)
             val enabled = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-            if (enabled.split(':').any { it.equals(me, ignoreCase = true) }) return
+            // Android may list this service by its short name or its full one, so compare what the names mean. Listed
+            // twice, as earlier versions could leave it, it's written back once.
+            val listed = enabled.split(':').filter { it.isNotEmpty() }
+            val others = listed.filter { ComponentName.unflattenFromString(it) != me }
+            if (listed.size - others.size == 1) return
             try {
-                val list = if (enabled.isEmpty()) me else "$enabled:$me"
+                val list = (others + me.flattenToString()).joinToString(":")
                 Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, list)
                 Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
             } catch (e: SecurityException) {

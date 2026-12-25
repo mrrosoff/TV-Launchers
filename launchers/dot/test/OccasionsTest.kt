@@ -27,6 +27,18 @@ class OccasionsTest {
         assertEquals("newyear", on(1, 1))
         assertNull(on(1, 2))
         assertEquals("july4", on(7, 4))
+        assertNull(on(2, 13))
+        assertEquals("valentines", on(2, 14))
+        assertNull(on(2, 15))
+    }
+
+    @Test fun thanksgivingIsTheFourthThursday() {
+        fun days(year: Int) = (1..30).filter { Occasions.on(GregorianCalendar(year, 10, it), "")?.id == "thanksgiving" }
+        assertEquals(listOf(26), days(2026))
+        assertEquals(listOf(25), days(2027))
+        assertEquals(listOf(23), days(2028))
+        assertEquals(listOf(22), days(2029)) // the earliest it falls
+        assertEquals(listOf(28), days(2030)) // the latest
     }
 
     @Test fun birthdaysComeFirstAndBadOnesAreSkipped() {
