@@ -101,10 +101,11 @@ class ParticleView @JvmOverloads constructor(
     }
 
     private fun falling(canvas: Canvas, dt: Float) {
+        val sway = dp(10f) * dt
         for (p in particles) {
             p.phase += dt * 1.3f
             p.y += p.vy * dt
-            p.x += sin(p.phase) * dp(10f) * dt
+            p.x += sin(p.phase) * sway
             if (p.y > height + p.size) {
                 p.y = -p.size
                 p.x = Random.nextFloat() * width
@@ -148,6 +149,7 @@ class ParticleView @JvmOverloads constructor(
             }
             nextBurst = now + (1_400_000_000L + Random.nextLong(1_800_000_000L))
         }
+        val fall = dp(30f) * dt
         val it = particles.iterator()
         while (it.hasNext()) {
             val p = it.next()
@@ -156,7 +158,7 @@ class ParticleView @JvmOverloads constructor(
                 it.remove()
                 continue
             }
-            p.vy += dp(30f) * dt
+            p.vy += fall
             p.x += p.vx * dt
             p.y += p.vy * dt
             paint.color = p.color

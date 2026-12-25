@@ -41,7 +41,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$(for d in ~/Library/Android/sdk /opt/homeb
 SDK=$(tv 'getprop ro.build.version.sdk' | tr -dc '0-9')
 [ "${SDK:-0}" -ge 26 ] || { echo "ERROR: the TV runs SDK ${SDK:-?}; the launchers need 26 (Android 8) or newer." >&2; exit 1; }
 
-(cd "$LAUNCHER" && ./gradlew --no-daemon -q --console=plain assembleRelease "-Ptv=$TV_DIR")
+(cd "$LAUNCHER" && ./gradlew -q --console=plain assembleRelease "-Ptv=$TV_DIR")
 APK=$(ls "$LAUNCHER"/build/outputs/apk/release/*.apk | head -n 1)
 
 tools/venv/bin/python -I tools/b64push.py "$APK" /data/local/tmp/launcher.apk
@@ -57,16 +57,18 @@ HOME_ACTIVITY=$(tv "cmd package resolve-activity --brief -a android.intent.actio
 case "$HOME_ACTIVITY" in "$PKG"/*) ;; *) echo "ERROR: $PKG has no Home activity." >&2; exit 1 ;; esac
 
 # WRITE_SECURE_SETTINGS lets a launcher turn its remote-button service on, and back on after a force stop.
-tv "pm grant $PKG android.permission.WRITE_SECURE_SETTINGS" 2>/dev/null || true
-tv "am start -W -n $HOME_ACTIVITY" | grep -E 'Status|Error' || true
-tv "cmd package set-home-activity --user 0 $HOME_ACTIVITY"
-tv 'logcat -c -b crash; input keyevent KEYCODE_HOME'
+# One connection for the lot: each tv call connects to the TV anew.
+tv "pm grant $PKG android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1
+am start -W -n $HOME_ACTIVITY | grep -E 'Status|Error'
+cmd package set-home-activity --user 0 $HOME_ACTIVITY
+logcat -c -b crash; input keyevent KEYCODE_HOME"
 # A fresh install can take a few seconds to draw its first frame, so give it up to 15.
-for _ in 1 2 3 4 5; do
-  sleep 3
+for _ in $(seq 15); do
+  sleep 1
   FOCUS=$(tv 'dumpsys activity activities | grep mFocusedApp')
   case "$FOCUS" in *"$PKG"/*) break ;; esac
 done
+sleep 2 # long enough for a crash on start to show below
 echo "$FOCUS"
 case "$FOCUS" in
   *"$PKG"/*) ;;

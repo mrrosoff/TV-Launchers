@@ -22,8 +22,9 @@ object BrandColors {
         "com.spotify.tv.android" to 0xFF1ED760,
     ).mapValues { it.value.toInt() }
 
-    fun of(packageName: String, banner: () -> Drawable?): Int =
-        known[packageName] ?: readable(dominant(banner()))
+    fun known(packageName: String): Int? = known[packageName]
+
+    fun of(banner: Drawable?): Int = readable(dominant(banner))
 
     /** Hue histogram of saturated, not-too-dark pixels on a 24x24 copy; white when nothing qualifies. */
     private fun dominant(d: Drawable?): Int {

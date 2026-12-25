@@ -10,6 +10,11 @@ class Prefs(context: Context) {
         get() = p.getString("last_opened", null)
         set(v) = p.edit().putString("last_opened", v).apply()
 
+    /** The wheel's apps as [Apps] last found them. */
+    var appsJson: String?
+        get() = p.getString("apps", null)
+        set(v) = p.edit().putString("apps", v).apply()
+
     /** Apps left out of the wheel: config.xml's hidden_apps until the owner changes it on the TV. */
     fun hiddenApps(defaults: Set<String>): Set<String> =
         if (p.contains("hidden_apps")) p.getStringSet("hidden_apps", emptySet()).orEmpty() else defaults

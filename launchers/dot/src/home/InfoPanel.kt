@@ -9,9 +9,7 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.text.format.DateFormat
-import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import dev.mrrosoff.tv.dot.R
@@ -20,21 +18,21 @@ import dev.mrrosoff.tv.dot.data.Occasions
 import dev.mrrosoff.tv.dot.data.Prefs
 import dev.mrrosoff.tv.dot.data.Weather
 import dev.mrrosoff.tv.dot.dots.DotIconView
-import dev.mrrosoff.tv.dot.dots.DotRingView
 import dev.mrrosoff.tv.dot.dots.DotTextView
 import dev.mrrosoff.tv.dot.dots.ParticleView
 import dev.mrrosoff.tv.dot.homeassistant.Progress
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Date
-import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 
 /**
- * The right side of Home: clock, date, the weather now, a progress ring for each machine running, and on themed days a
- * greeting with its emblem, the corner glow and the ambient particles.
+ * The right side of Home: clock, date, the weather now, a progress ring for each machine running or waiting to be
+ * emptied, and on themed days a greeting with its emblem, the corner glow and the ambient particles.
  */
 class InfoPanel(
     private val activity: Activity,
@@ -53,21 +51,23 @@ class InfoPanel(
     private val particles: ParticleView = activity.findViewById(R.id.particles)
     private val occasionGlow: View = activity.findViewById(R.id.occasion_glow)
     private val progress: LinearLayout = activity.findViewById(R.id.progress)
+    private val cells = ArrayList<ProgressCell>()
+    /** Everything that runs while Home is started. */
     private var scope = MainScope()
 
     init {
         clock.morph = true
     }
 
-    private val background = Executors.newSingleThreadExecutor()
-    private var occasion: Occasion? = null
     private var occasionDay = -1
     private var visible = false
 
     private val clockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = tick()
     }
-    private val weatherRefresh = Runnable { refreshWeather() }
+    /** When New Year's Eve's countdown ends; null on any other day. */
+    private var midnight: Calendar? = null
+    private val countdownTick = Runnable { countDown() }
 
     fun start() {
         applyOccasion()
@@ -76,19 +76,16 @@ class InfoPanel(
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         })
-        showWeather(Weather.cached(prefs))
-        refreshWeather()
         scope = MainScope()
+        scope.launch { keepWeather() }
         scope.launch { Progress.changes.collect { showProgress() } }
     }
 
     fun stop() {
         activity.unregisterReceiver(clockReceiver)
-        handler.removeCallbacks(weatherRefresh)
+        handler.removeCallbacks(countdownTick)
         scope.cancel()
     }
-
-    fun destroy() = background.shutdownNow()
 
     /** Particles only move while Home is actually on screen. */
     fun setVisible(visible: Boolean) {
@@ -102,7 +99,17 @@ class InfoPanel(
         val birthdays = activity.getString(R.string.birthdays)
         val o = prefs.themePreview.takeIf { it.isNotEmpty() }?.let { Occasions.preview(it, birthdays) }
             ?: Occasions.on(today, birthdays)
-        occasion = o
+        midnight = when {
+            o?.id != Occasions.NEW_YEARS_EVE -> null
+            prefs.themePreview.isEmpty() -> Countdown.nextYear(today)
+            else -> (today.clone() as Calendar).apply { add(Calendar.MILLISECOND, PREVIEW_MS) }
+        }
+        show(o)
+        tick()
+        countDown()
+    }
+
+    private fun show(o: Occasion?) {
         if (o == null) {
             occasionRow.visibility = View.GONE
             occasionGlow.visibility = View.GONE
@@ -123,7 +130,30 @@ class InfoPanel(
             particles.show(o.effect, intArrayOf(o.accent, o.secondary, 0xFFFFFFFF.toInt()))
         }
         setVisible(visible)
-        tick()
+    }
+
+    /** New Year's Eve: the time left in place of the greeting, the last minute's seconds on the clock, then fireworks. */
+    private fun countDown() {
+        handler.removeCallbacks(countdownTick)
+        val end = midnight ?: return
+        val now = System.currentTimeMillis()
+        val left = Countdown.secondsLeft(now, end.timeInMillis)
+        if (left <= 0) {
+            midnight = null
+            show(Occasions.newYear())
+            tick()
+            return
+        }
+        val year = if (prefs.themePreview.isEmpty()) end.get(Calendar.YEAR) else end.get(Calendar.YEAR) + 1
+        if (left <= 60) {
+            greeting.text = activity.getString(R.string.countdown_seconds, year)
+            clock.text = left.toString()
+        } else {
+            val minutes = ((left + 59) / 60).toInt()
+            greeting.text = if (minutes < 60) activity.getString(R.string.countdown_minutes, minutes, year)
+            else activity.getString(R.string.countdown_hours, minutes / 60, minutes % 60, year)
+        }
+        handler.postDelayed(countdownTick, Countdown.untilNextChange(now, end.timeInMillis))
     }
 
     private fun tick() {
@@ -132,93 +162,27 @@ class InfoPanel(
             return
         }
         val now = Date()
-        clock.text = DateFormat.getTimeFormat(activity).format(now)
+        val lastMinute = midnight?.let { Countdown.secondsLeft(now.time, it.timeInMillis) in 1..60 } == true
+        if (!lastMinute) clock.text = DateFormat.getTimeFormat(activity).format(now)
         val pattern = DateFormat.getBestDateTimePattern(activity.resources.configuration.locales[0], "EEEEMMMMd")
         date.text = DateFormat.format(pattern, now).toString().replace(",", "")
         showProgress()
     }
 
-    /**
-     * A ring of dots for each machine running, filling as it goes: the time left inside and its name below. Laundry
-     * past its expected time counts minutes over, red from 10 over; a print that stopped for help is red too.
-     */
+    /** A [ProgressCell] for each run, kept from one update to the next. */
     private fun showProgress() {
         val runs = Progress.runs
-        progress.removeAllViews()
-        progress.visibility = if (runs.isEmpty()) View.GONE else View.VISIBLE
         val now = System.currentTimeMillis()
-        for ((i, run) in runs.withIndex()) {
-            val left = run.minutesLeft(now)
-            val alarm = run.needsAttention || (left != null && left <= -OVERDUE_MIN)
-            val (number, unit) = when {
-                left == null -> "--" to ""
-                left >= 0 -> timeLeft(left)
-                else -> timeLeft(-left).let { (n, u) -> "+$n" to activity.getString(R.string.over, u) }
-            }
-            progress.addView(progressCell(
-                fraction = if (alarm) 1f else run.fraction(now),
-                ringColor = activity.getColor(
-                    when {
-                        alarm -> R.color.overdue
-                        run.paused -> R.color.text_faint
-                        else -> R.color.accent
-                    },
-                ),
-                number = number,
-                numberColor = activity.getColor(if (alarm) R.color.overdue else R.color.text),
-                unit = unit,
-                label = if (run.paused) activity.getString(R.string.paused, run.name) else run.name,
-            ), wrap().apply {
-                if (i > 0) marginStart = activity.dp(28f).toInt()
-            })
+        while (cells.size > runs.size) progress.removeView(cells.removeAt(cells.lastIndex).view)
+        while (cells.size < runs.size) {
+            val cell = ProgressCell(activity)
+            progress.addView(cell.view, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { if (cells.isNotEmpty()) marginStart = activity.dp(28f).toInt() })
+            cells += cell
         }
-    }
-
-    /** A vertical LinearLayout's children fill its width by default, which would draw them from its left edge. */
-    private fun wrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-
-    /** Minutes up to 99, then whole hours, as Muni-Display shows them. */
-    private fun timeLeft(minutes: Int): Pair<String, String> =
-        if (minutes < 100) minutes.toString() to activity.getString(R.string.minutes_short)
-        else (minutes / 60.0).roundToInt().toString() to activity.getString(R.string.hours_short)
-
-    private fun progressCell(fraction: Float?, ringColor: Int, number: String, numberColor: Int, unit: String, label: String): View {
-        val ringSize = activity.dp(RING_DP).toInt()
-        val centre = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(DotTextView(activity).apply {
-                text = number
-                pitch = activity.dp(3f)
-                color = numberColor
-            }, wrap())
-            if (unit.isNotEmpty()) addView(DotTextView(activity).apply {
-                text = unit
-                pitch = activity.dp(1.3f)
-                color = activity.getColor(R.color.text_faint)
-                setPadding(0, activity.dp(5f).toInt(), 0, 0)
-            }, wrap())
-        }
-        val ring = FrameLayout(activity).apply {
-            addView(DotRingView(activity).apply {
-                this.fraction = fraction
-                color = ringColor
-            }, FrameLayout.LayoutParams(ringSize, ringSize))
-            addView(centre, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
-            ))
-        }
-        return LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(ring, wrap())
-            addView(DotTextView(activity).apply {
-                text = label
-                pitch = activity.dp(1.8f)
-                color = activity.getColor(R.color.text_faint)
-                setPadding(0, activity.dp(12f).toInt(), 0, 0)
-            }, wrap())
-        }
+        progress.visibility = if (runs.isEmpty()) View.GONE else View.VISIBLE
+        runs.forEachIndexed { i, run -> cells[i].show(run, now) }
     }
 
     private fun showWeather(now: Weather.Now?) {
@@ -232,19 +196,18 @@ class InfoPanel(
         weather.visibility = View.VISIBLE
     }
 
-    private fun refreshWeather() {
-        handler.removeCallbacks(weatherRefresh)
-        handler.postDelayed(weatherRefresh, WEATHER_CHECK_MS)
-        if (!Weather.isStale(prefs) && Weather.cached(prefs) != null) return
-        background.execute {
-            val now = Weather.fetch(activity, prefs)
-            if (now != null) handler.post { showWeather(now) }
+    /** The last answer at once, then a new one whenever it's stale. */
+    private suspend fun keepWeather() {
+        showWeather(withContext(Dispatchers.IO) { Weather.cached(prefs) })
+        while (true) {
+            if (Weather.isStale(prefs)) Weather.fetch(activity, prefs)?.let { showWeather(it) }
+            delay(WEATHER_CHECK_MS)
         }
     }
 
     private companion object {
         const val WEATHER_CHECK_MS = 10 * 60 * 1000L
-        const val OVERDUE_MIN = 10
-        const val RING_DP = 88f
+        /** New Year's Eve previewed: the last few seconds of it. */
+        const val PREVIEW_MS = 75_000
     }
 }

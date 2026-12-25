@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 /**
@@ -40,6 +41,11 @@ class DotFieldView @JvmOverloads constructor(
     private var ys = FloatArray(0)
     /** Each dot's brightness scale: [LEFT_EDGE] at the left edge, rising to full by the middle of the screen. */
     private var fades = FloatArray(0)
+    /** Each dot's place along the two waves. A wave is sin(place - time), and its place never changes. */
+    private var sinA = FloatArray(0)
+    private var cosA = FloatArray(0)
+    private var sinC = FloatArray(0)
+    private var cosC = FloatArray(0)
     private val buckets = Array(LEVELS) { FloatArray(0) }
     private val counts = IntArray(LEVELS)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -58,22 +64,29 @@ class DotFieldView @JvmOverloads constructor(
             val x = (xs[it] / w / FADE_TO).coerceIn(0f, 1f)
             LEFT_EDGE + (1f - LEFT_EDGE) * x * x * (3f - 2f * x)
         }
+        val placeA = FloatArray(n) { TWO_PI * (xs[it] / w * 1.2f + ys[it] / h * 0.6f) }
+        val placeC = FloatArray(n) { TWO_PI * (ys[it] / h - xs[it] / w * 0.5f) }
+        sinA = FloatArray(n) { sin(placeA[it]) }
+        cosA = FloatArray(n) { cos(placeA[it]) }
+        sinC = FloatArray(n) { sin(placeC[it]) }
+        cosC = FloatArray(n) { cos(placeC[it]) }
         for (i in 0 until LEVELS) buckets[i] = FloatArray(n * 2)
     }
 
     override fun onDraw(canvas: Canvas) {
         if (xs.isEmpty()) return
         val t = (System.nanoTime() - start) / 1e9f
-        val w = width.toFloat()
-        val h = height.toFloat()
         val speed = 1f + energy * 1.2f
         val breath = 0.7f + 0.3f * (0.5f + 0.5f * sin(t * TWO_PI / BREATH_S))
+        // sin(place - time) from the saved sines, so a frame works out four of them rather than two per dot.
+        val sinTa = sin(t * 0.3f * speed)
+        val cosTa = cos(t * 0.3f * speed)
+        val sinTc = sin(t * 0.19f * speed)
+        val cosTc = cos(t * 0.19f * speed)
         counts.fill(0)
         for (i in xs.indices) {
-            val nx = xs[i] / w
-            val ny = ys[i] / h
-            val a = 0.5f + 0.5f * sin(TWO_PI * (nx * 1.2f + ny * 0.6f) - t * 0.3f * speed)
-            val c = 0.5f + 0.5f * sin(TWO_PI * (ny * 1.0f - nx * 0.5f) - t * 0.19f * speed)
+            val a = 0.5f + 0.5f * (sinA[i] * cosTa - cosA[i] * sinTa)
+            val c = 0.5f + 0.5f * (sinC[i] * cosTc - cosC[i] * sinTc)
             val wave = a * 0.6f + c * 0.4f
             val b = (FLOOR + (1f - FLOOR) * wave * wave * breath) * fades[i]
             val level = (b * LEVELS).toInt().coerceIn(0, LEVELS - 1)

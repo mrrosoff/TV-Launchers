@@ -7,7 +7,6 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.websocket.WebSockets
-import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -17,20 +16,13 @@ import io.ktor.client.statement.readBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import io.ktor.websocket.Frame
-import io.ktor.websocket.readText
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlin.time.Duration.Companion.minutes
+import java.net.URL
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * The household's Home Assistant, from ha_url and ha_token in the TV's personal.properties. One client for the
@@ -58,21 +50,26 @@ class HomeAssistant private constructor(context: Context) {
         Json.parseToJsonElement(response.bodyAsText()).jsonObject
     }.getOrNull()
 
-    /** A file Home Assistant serves, such as a media player's entity_picture (a path on Home Assistant). */
+    /**
+     * A media player's entity_picture: usually a path on Home Assistant, sometimes a full URL on a music service's
+     * server, which must never be sent the token.
+     */
     suspend fun bytes(path: String): ByteArray? = runCatching {
-        val response = client.get(if (path.startsWith("http")) path else "$url$path") {
-            bearerAuth(token)
+        val address = if (path.startsWith("http")) path else "$url$path"
+        val home = url // inside the request, url is the request's own
+        val response = client.get(address) {
+            if (sameServer(address, home)) bearerAuth(token)
             timeout { requestTimeoutMillis = IMAGE_TIMEOUT_MS }
         }
         if (response.status.isSuccess()) response.readBytes() else null
     }.getOrNull()
 
-    suspend fun service(domain: String, name: String, body: JsonObject): Boolean = runCatching {
+    suspend fun service(domain: String, name: String, body: JsonObject, timeoutMs: Long = TIMEOUT_MS): Boolean = runCatching {
         client.post("$url/api/services/$domain/$name") {
             bearerAuth(token)
             contentType(ContentType.Application.Json)
             setBody(body.toString())
-            timeout { requestTimeoutMillis = TIMEOUT_MS }
+            timeout { requestTimeoutMillis = timeoutMs }
         }.status.isSuccess()
     }.getOrDefault(false)
 
@@ -87,47 +84,11 @@ class HomeAssistant private constructor(context: Context) {
         if (response.status.isSuccess()) response.bodyAsText() else null
     }.getOrNull()
 
-    /**
-     * Keeps [trigger] subscribed for as long as the caller runs, reconnecting with backoff. [connected] runs before
-     * each subscription, so the caller can catch up on what it missed while disconnected.
-     */
-    suspend fun watch(trigger: JsonObject, connected: suspend () -> Unit, onFire: suspend (JsonObject) -> Unit) {
-        var wait = 5.seconds
-        while (currentCoroutineContext().isActive) {
-            val since = TimeSource.Monotonic.markNow()
-            connected()
-            subscribe(trigger, onFire)
-            if (since.elapsedNow() > 1.minutes) wait = 5.seconds
-            delay(wait)
-            wait = (wait * 2).coerceAtMost(2.minutes)
-        }
-    }
+    private val subscriptions by lazy { Subscriptions({ client }, url, token) }
 
-    /** Runs [onFire] with the trigger's variables each time [trigger] fires; returns when the connection drops. */
-    suspend fun subscribe(trigger: JsonObject, onFire: suspend (JsonObject) -> Unit) {
-        runCatching {
-            client.webSocket(url.replaceFirst("http", "ws") + "/api/websocket") {
-                for (frame in incoming) {
-                    if (frame !is Frame.Text) continue
-                    val message = Json.parseToJsonElement(frame.readText()).jsonObject
-                    when (message["type"]?.jsonPrimitive?.content) {
-                        "auth_required" -> send(Frame.Text(buildJsonObject {
-                            put("type", "auth")
-                            put("access_token", token)
-                        }.toString()))
-                        "auth_ok" -> send(Frame.Text(buildJsonObject {
-                            put("id", 1)
-                            put("type", "subscribe_trigger")
-                            put("trigger", trigger)
-                        }.toString()))
-                        "auth_invalid" -> return@webSocket
-                        "event" -> message["event"]?.jsonObject?.get("variables")?.jsonObject?.get("trigger")?.jsonObject
-                            ?.let { onFire(it) }
-                    }
-                }
-            }
-        }
-    }
+    /** See [Subscriptions.watch]. */
+    suspend fun watch(trigger: JsonObject, connected: suspend () -> Unit, onFire: suspend (JsonObject) -> Unit) =
+        subscriptions.watch(trigger, connected, onFire)
 
     companion object {
         private const val TIMEOUT_MS = 1500L
@@ -136,5 +97,12 @@ class HomeAssistant private constructor(context: Context) {
 
         fun get(context: Context): HomeAssistant =
             shared ?: synchronized(this) { shared ?: HomeAssistant(context.applicationContext).also { shared = it } }
+
+        /** Whether [a] and [b] are on the same scheme, host and port. */
+        internal fun sameServer(a: String, b: String): Boolean = runCatching {
+            val (x, y) = URL(a) to URL(b)
+            fun port(u: URL) = if (u.port == -1) u.defaultPort else u.port
+            x.protocol.equals(y.protocol, ignoreCase = true) && x.host.equals(y.host, ignoreCase = true) && port(x) == port(y)
+        }.getOrDefault(false)
     }
 }

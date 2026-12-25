@@ -7,13 +7,13 @@ import kotlinx.coroutines.flow.update
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** The machines at work, kept current by [Laundry] and [Printer] for Home's progress rings. */
+/** The machines at work, and finished laundry waiting to be emptied, kept current by [Laundry] and [Printer] for Home's progress rings. */
 object Progress {
 
     /** Who published a run; Home shows them in this order. */
     enum class Source { LAUNDRY, PRINTER }
 
-    /** One machine at work. Times are epoch milliseconds. */
+    /** One machine at work, or [done]. Times are epoch milliseconds. */
     class Run private constructor(
         val name: String,
         private val startedAt: Long,
@@ -23,6 +23,8 @@ object Progress {
         val paused: Boolean,
         /** Stopped and wants a human (out of filament, a clog...). */
         val needsAttention: Boolean,
+        /** Finished, and not emptied yet. */
+        val done: Boolean = false,
     ) {
         /** How far along, 0-1; null when there is no estimate. */
         fun fraction(now: Long): Float? = reported ?: endsAt?.let { end ->
@@ -42,6 +44,10 @@ object Progress {
                 name, startedAt, if (expectedMinutes > 0) startedAt + expectedMinutes * 60_000L else null,
                 reported = null, paused = false, needsAttention = false,
             )
+
+            /** A washer or dryer that has finished, until it is emptied. */
+            fun done(name: String) =
+                Run(name, 0, null, reported = 1f, paused = false, needsAttention = false, done = true)
 
             /** A print: progress as the printer reports it, finishing at [endsAt]. */
             fun reported(name: String, fraction: Float, endsAt: Long?, paused: Boolean, needsAttention: Boolean) =

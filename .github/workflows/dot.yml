@@ -1,0 +1,27 @@
+name: Dot
+
+on:
+  push:
+    branches: [main]
+    paths: ['launchers/dot/**', '.github/workflows/dot.yml']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: launchers/dot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      # A generic build: no TV's settings, and nothing private.
+      - run: ./gradlew --console=plain testReleaseUnitTest assembleRelease

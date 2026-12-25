@@ -36,7 +36,6 @@ class WheelView @JvmOverloads constructor(
         private set
 
     private var apps: List<App> = emptyList()
-    private var colors: IntArray = IntArray(0)
     private val rows = ArrayList<DotTextView>()
     /** Each row's place around the wheel at the last layout, to spot rows that wrap round the back. */
     private var offsets = IntArray(0)
@@ -56,9 +55,8 @@ class WheelView @JvmOverloads constructor(
         defaultFocusHighlightEnabled = false
     }
 
-    fun setApps(list: List<App>, appColors: IntArray, select: Int) {
+    fun setApps(list: List<App>, select: Int) {
         apps = list
-        colors = appColors
         removeAllViews()
         rows.clear()
         for (app in list) {
@@ -113,7 +111,7 @@ class WheelView @JvmOverloads constructor(
             tv.pivotY = spacing / 2f
             // Long names get smaller dots rather than being cut.
             tv.pitch = min(maxPitch, room / max(1, tv.text.length * DotFont.ADVANCE - 1))
-            tv.color = if (off == 0) colors.getOrElse(i) { WHITE } else WHITE
+            tv.color = if (off == 0) apps[i].color else WHITE
             tv.animate().cancel()
             // A row that wrapped round the back of the wheel jumps straight to its new place while hidden.
             val wrapped = abs(off - offsets[i]) > 1

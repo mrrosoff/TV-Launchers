@@ -55,7 +55,7 @@ class HomeSettingsActivity : Activity() {
         list.addView(header(getString(R.string.apps_header)))
         val defaults = TvConfig.hiddenApps(this)
         val liveTv = TvConfig.liveTvPackage(this)
-        for (app in Apps.load(this, setOf(liveTv))) {
+        for (app in Apps.cached(prefs).ifEmpty { Apps.load(this, prefs) }.filter { it.packageName != liveTv }) {
             rows += MenuRows.make(this, app.label, shownLabel(app.packageName, defaults)) { row ->
                 val hidden = prefs.hiddenApps(defaults).toMutableSet()
                 if (!hidden.remove(app.packageName)) hidden += app.packageName

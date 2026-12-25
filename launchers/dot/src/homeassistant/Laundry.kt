@@ -98,7 +98,12 @@ class Laundry(private val service: AccessibilityService) {
     private suspend fun refreshProgress() {
         val json = ha.template(progressTemplate())?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() } ?: return
         Progress.publish(Progress.Source.LAUNDRY, listOf("washer" to R.string.washer, "dryer" to R.string.dryer).mapNotNull { (key, name) ->
-            if (json[key]?.jsonPrimitive?.content != "running") return@mapNotNull null
+            when (json[key]?.jsonPrimitive?.content) {
+                "running" -> Unit
+                // Until the machine is emptied, so a load that finished while the TV was off isn't missed.
+                "done" -> return@mapNotNull Progress.Run.done(service.getString(name))
+                else -> return@mapNotNull null
+            }
             val start = json["${key}_start"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
             val expected = json["${key}_expected"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0
             Progress.Run.timed(service.getString(name), (start * 1000).toLong(), expected.toInt())

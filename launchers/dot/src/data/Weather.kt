@@ -3,6 +3,8 @@ package dev.mrrosoff.tv.dot.data
 import android.content.Context
 import dev.mrrosoff.tv.dot.R
 import dev.mrrosoff.tv.dot.dots.DotIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -31,8 +33,8 @@ object Weather {
 
     fun isStale(prefs: Prefs) = System.currentTimeMillis() - prefs.weatherAt > MAX_AGE_MS
 
-    /** Blocking: call off the main thread. Returns null when the network is unavailable. */
-    fun fetch(context: Context, prefs: Prefs): Now? {
+    /** Null when the network is unavailable. */
+    suspend fun fetch(context: Context, prefs: Prefs): Now? = withContext(Dispatchers.IO) {
         val res = context.resources
         val loc = location(prefs) ?: Prefs.Location(
             res.getString(R.string.weather_fallback_latitude).toDouble(),
@@ -43,10 +45,8 @@ object Weather {
         val body = get(
             "https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}" +
                 "&current=temperature_2m,weather_code,is_day&temperature_unit=$unit",
-        ) ?: return null
-        val now = parse(body) ?: return null
-        prefs.setWeather(body.toString())
-        return now
+        ) ?: return@withContext null
+        parse(body)?.also { prefs.setWeather(body.toString()) }
     }
 
     /** A Lucide weather icon for a WMO code. */
@@ -93,9 +93,9 @@ object Weather {
 
     private fun location(prefs: Prefs): Prefs.Location? {
         prefs.location?.takeIf { System.currentTimeMillis() - prefs.locationAt < LOCATION_MAX_AGE_MS }?.let { return it }
-        val found = get("https://ipwho.is/")?.takeIf { it.optBoolean("success") }?.let {
+        val found = get("https://ipwho.is/")?.takeIf { it.optBoolean("success") && !it.isNull("latitude") && !it.isNull("longitude") }?.let {
             Prefs.Location(it.getDouble("latitude"), it.getDouble("longitude"), it.optString("city"))
-        } ?: get("https://ipapi.co/json/")?.takeIf { it.has("latitude") }?.let {
+        } ?: get("https://ipapi.co/json/")?.takeIf { !it.isNull("latitude") && !it.isNull("longitude") }?.let {
             Prefs.Location(it.getDouble("latitude"), it.getDouble("longitude"), it.optString("city"))
         }
         found?.let { prefs.setLocation(it) }

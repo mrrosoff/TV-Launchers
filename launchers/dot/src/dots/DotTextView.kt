@@ -32,6 +32,8 @@ class DotTextView @JvmOverloads constructor(
                 morphStart = System.nanoTime()
             }
             field = v
+            val most = v.length * DotFont.COLS * DotFont.ROWS * 2
+            if (points.size < most) points = FloatArray(most)
             contentDescription = value
             requestLayout()
             invalidate()
@@ -62,7 +64,9 @@ class DotTextView @JvmOverloads constructor(
 
     var morph = false
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    /** Room for every dot of [text] lit, as x, y pairs. */
+    private var points = FloatArray(0)
     private var previous: String? = null
     private var morphStart = 0L
     private val oldCells = HashSet<Int>()
@@ -136,7 +140,15 @@ class DotTextView @JvmOverloads constructor(
         }
 
         val left = if (morph) right - widthAt(pitch) else paddingLeft.toFloat()
-        forEachDot(text, left, top, right) { _, _, cx, cy -> dot(canvas, cx, cy, radius, color, 1f) }
+        // Every dot the same: one draw call for the lot.
+        var n = 0
+        forEachDot(text, left, top, right) { _, _, cx, cy ->
+            points[n++] = cx
+            points[n++] = cy
+        }
+        paint.color = color
+        paint.strokeWidth = radius * 2
+        canvas.drawPoints(points, 0, n, paint)
     }
 
     /** Calls [draw] for each lit dot of [s] starting at [left]: x within the text, a cell id, and centre. */

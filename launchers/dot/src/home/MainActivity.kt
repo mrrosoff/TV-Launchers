@@ -16,7 +16,6 @@ import android.widget.Toast
 import dev.mrrosoff.tv.dot.R
 import dev.mrrosoff.tv.dot.data.App
 import dev.mrrosoff.tv.dot.data.Apps
-import dev.mrrosoff.tv.dot.data.BrandColors
 import dev.mrrosoff.tv.dot.data.Occasions
 import dev.mrrosoff.tv.dot.data.Prefs
 import dev.mrrosoff.tv.dot.data.TvConfig
@@ -24,6 +23,14 @@ import dev.mrrosoff.tv.dot.dots.DotFieldView
 import dev.mrrosoff.tv.dot.homeassistant.Lights
 import dev.mrrosoff.tv.dot.photos.Photos
 import dev.mrrosoff.tv.dot.remote.KeyService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Calendar
 
 /** Home: the app wheel on the left, [InfoPanel] on the right. Hold OK on the wheel for Home screen settings. */
 class MainActivity : Activity(), WheelView.Listener {
@@ -39,8 +46,11 @@ class MainActivity : Activity(), WheelView.Listener {
     /** The key that woke Home from idle, swallowed until it's released. */
     private var wakeKey = -1
 
+    private val scope = MainScope()
+    private var loading: Job? = null
+    /** Every app, and the ones on the wheel. */
+    private var allApps: List<App> = emptyList()
     private var apps: List<App> = emptyList()
-    private var brandColors = IntArray(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,13 +65,15 @@ class MainActivity : Activity(), WheelView.Listener {
         idle = IdleMode(
             this, handler, field, wheel, glow, findViewById(R.id.clock),
             listOf(R.id.occasion, R.id.date, R.id.weather, R.id.progress).map { findViewById<View>(it) },
-            allowed = { wheel.hasFocus() && !inputs.isOpen },
+            allowed = { wheel.hasFocus() && !inputs.isOpen && !Countdown.isNear(Calendar.getInstance()) },
             instead = { prefs.idlePhotos && Photos.start(this) },
         )
         previewFrom(intent)
 
         wheel.listener = this
-        loadApps(select = lastUsedIndex())
+        allApps = Apps.cached(prefs)
+        showApps()
+        loadApps()
         wheel.requestFocus()
 
         registerSystemReceiver(packageReceiver, IntentFilter().apply {
@@ -114,7 +126,7 @@ class MainActivity : Activity(), WheelView.Listener {
         unregisterReceiver(packageReceiver)
         prefs.unregister(prefsListener)
         handler.removeCallbacksAndMessages(null)
-        info.destroy()
+        scope.cancel()
         super.onDestroy()
     }
 
@@ -170,9 +182,8 @@ class MainActivity : Activity(), WheelView.Listener {
     }
 
     override fun onSelected(app: App, index: Int, byUser: Boolean) {
-        val color = brandColors.getOrElse(index) { 0xFFFFFFFF.toInt() }
-        ambience.glowTo(color)
-        if (byUser) Lights.get(this).preview(color)
+        ambience.glowTo(app.color)
+        if (byUser) Lights.get(this).preview(app.color)
     }
 
     override fun onOpen(app: App) {
@@ -190,13 +201,27 @@ class MainActivity : Activity(), WheelView.Listener {
         startActivity(Intent(this, HomeSettingsActivity::class.java))
     }
 
-    private fun loadApps(select: Int? = null) {
+    /** Looks for apps that came, went or changed, in the background; the wheel is only rebuilt if any did. */
+    private fun loadApps(after: Long = 0) {
+        loading?.cancel()
+        loading = scope.launch {
+            delay(after)
+            val found = withContext(Dispatchers.Default) { Apps.load(applicationContext, prefs) }
+            if (found == allApps) return@launch
+            allApps = found
+            showApps()
+        }
+    }
+
+    /** Puts every app that isn't hidden on the wheel, staying on the selected one if it's still there. */
+    private fun showApps() {
         val keep = apps.getOrNull(wheel.selected)?.packageName
         val hidden = prefs.hiddenApps(TvConfig.hiddenApps(this)) + TvConfig.liveTvPackage(this)
-        apps = Apps.load(this, hidden)
-        brandColors = IntArray(apps.size) { i -> BrandColors.of(apps[i].packageName) { apps[i].banner(this) } }
-        val index = select ?: keep?.let { pkg -> apps.indexOfFirst { it.packageName == pkg } }?.takeIf { it >= 0 } ?: lastUsedIndex()
-        wheel.setApps(apps, brandColors, index)
+        val shown = allApps.filter { it.packageName !in hidden }
+        if (shown == apps) return
+        apps = shown
+        val index = apps.indexOfFirst { it.packageName == keep }.takeIf { it >= 0 } ?: lastUsedIndex()
+        wheel.setApps(apps, index)
     }
 
     private fun lastUsedIndex(): Int {
@@ -211,12 +236,12 @@ class MainActivity : Activity(), WheelView.Listener {
     }
 
     private val packageReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = loadApps()
+        override fun onReceive(context: Context, intent: Intent) = loadApps(after = PACKAGE_SETTLE_MS)
     }
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            "hidden_apps" -> loadApps()
+            "hidden_apps" -> showApps()
             "pixel_shift" -> ambience.startDrift()
             "theme_preview" -> info.applyOccasion()
         }
@@ -225,6 +250,8 @@ class MainActivity : Activity(), WheelView.Listener {
     companion object {
         /** Sent by KeyService for the remote's Input button. */
         const val ACTION_SHOW_INPUTS = "dev.mrrosoff.tv.dot.SHOW_INPUTS"
+        /** An update sends several broadcasts, and a batch of them many more; look once they've stopped. */
+        private const val PACKAGE_SETTLE_MS = 1500L
         private const val EXTRA_PREVIEW_THEME = "preview_theme"
         /** Volume and mute work as usual, and don't wake Home. */
         private val PASS_THROUGH = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)

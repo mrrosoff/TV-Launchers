@@ -16,6 +16,7 @@ import dev.mrrosoff.tv.dot.data.Prefs
 import dev.mrrosoff.tv.dot.data.TvConfig
 import dev.mrrosoff.tv.dot.home.MainActivity
 import dev.mrrosoff.tv.dot.home.registerSystemReceiver
+import dev.mrrosoff.tv.dot.homeassistant.HomeAssistant
 import dev.mrrosoff.tv.dot.homeassistant.Laundry
 import dev.mrrosoff.tv.dot.homeassistant.NowPlaying
 import dev.mrrosoff.tv.dot.homeassistant.Printer
@@ -146,7 +147,8 @@ class KeyService : AccessibilityService() {
         /** A force stop or reinstall turns accessibility services off; Home turns this one back on. */
         fun ensureEnabled(context: Context) {
             val prefs = Prefs(context)
-            if (!prefs.inputKey && !prefs.settingsKey) return
+            // The Home Assistant integrations run in this service too, whatever the remote's buttons are set to.
+            if (!prefs.inputKey && !prefs.settingsKey && !HomeAssistant.get(context).enabled) return
             val cr = context.contentResolver
             val me = component(context)
             val enabled = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()

@@ -29,8 +29,10 @@ object Occasions {
     private const val CRANBERRY = 0xFFFF5A52.toInt()
     private const val PINE = 0xFF2FBF71.toInt()
 
+    const val NEW_YEARS_EVE = "newyearseve"
+
     /** Ids accepted by [preview], in the order Home screen settings cycles through them. */
-    val previewIds = listOf("", "halloween", "holidays", "christmas", "newyear", "july4", "birthday")
+    val previewIds = listOf("", "halloween", "holidays", "christmas", "newyearseve", "newyear", "july4", "birthday")
 
     /**
      * The occasion for [day], or null on an ordinary day. Birthdays come first; [birthdays] is
@@ -44,7 +46,8 @@ object Occasions {
             month == 10 && date in 24..31 -> halloween()
             month == 12 && date == 25 -> christmas()
             month == 12 && date in 18..30 -> holidays()
-            month == 12 && date == 31 || month == 1 && date == 1 -> newYear()
+            month == 12 && date == 31 -> newYearsEve()
+            month == 1 && date == 1 -> newYear()
             month == 7 && date == 4 -> july4()
             else -> null
         }
@@ -55,6 +58,7 @@ object Occasions {
         "halloween" -> halloween()
         "holidays" -> holidays()
         "christmas" -> christmas()
+        "newyearseve" -> newYearsEve()
         "newyear" -> newYear()
         "july4" -> july4()
         "birthday" -> birthdayFor(parse(birthdays).firstOrNull()?.first ?: "you")
@@ -75,7 +79,9 @@ object Occasions {
     private fun halloween() = Occasion("halloween", "Happy Halloween", ORANGE, PURPLE, R.drawable.ic_ghost, ParticleView.Effect.BATS)
     private fun holidays() = Occasion("holidays", "Happy holidays", ICE, BLUE, R.drawable.ic_snowflake, ParticleView.Effect.SNOW)
     private fun christmas() = Occasion("christmas", "Merry Christmas", CRANBERRY, PINE, R.drawable.ic_tree, ParticleView.Effect.SNOW)
-    private fun newYear() = Occasion("newyear", "Happy new year", GOLD, ICE, R.drawable.ic_sparkles, ParticleView.Effect.SNOW)
+    /** Home counts down to midnight in place of this greeting; see [dev.mrrosoff.tv.dot.home.Countdown]. */
+    private fun newYearsEve() = Occasion(NEW_YEARS_EVE, "New Year's Eve", GOLD, ICE, R.drawable.ic_sparkles, ParticleView.Effect.SNOW)
+    fun newYear() = Occasion("newyear", "Happy new year", GOLD, ICE, R.drawable.ic_sparkles, ParticleView.Effect.FIREWORKS)
     private fun july4() = Occasion("july4", "Happy 4th of July", RED, BLUE, R.drawable.ic_star, ParticleView.Effect.FIREWORKS)
     private fun birthdayFor(name: String) = Occasion("birthday", "Happy birthday $name", GOLD, PINK, R.drawable.ic_cake, ParticleView.Effect.CONFETTI)
 }

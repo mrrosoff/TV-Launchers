@@ -36,6 +36,10 @@
     <string name="paused">%1$s paused</string>
     <string name="print_done">Print done</string>
     <string name="print_failed">Print failed</string>
+    <string name="done">Done</string>
+    <string name="countdown_hours">%1$dh %2$dm to %3$d</string>
+    <string name="countdown_minutes">%1$dm to %2$d</string>
+    <string name="countdown_seconds">%1$d in</string>
     <string name="minutes_short">Min</string>
     <string name="hours_short">Hrs</string>
     <string name="over">%1$s over</string>

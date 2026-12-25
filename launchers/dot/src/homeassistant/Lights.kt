@@ -2,11 +2,16 @@ package dev.mrrosoff.tv.dot.homeassistant
 
 import android.content.Context
 import android.graphics.Color
+import android.os.SystemClock
 import dev.mrrosoff.tv.dot.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +25,7 @@ import kotlinx.serialization.json.put
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -47,11 +53,21 @@ class Lights private constructor(context: Context) {
     private var dimmed = false
     private var onLights = emptyList<String>()
     private var brightness = 255
+    /** When putting the lights back first failed (elapsedRealtime), while it is still being retried. */
+    private var restoreFailedAt: Long? = null
+    private var retry: Job? = null
     private var checkedAt: TimeSource.Monotonic.ValueTimeMark? = null
 
     init {
         if (ha.enabled) scope.launch {
-            for (signal in wake) runCatching { settle() }
+            for (signal in wake) {
+                runCatching { settle() }
+                retry?.cancel()
+                if (restoreFailedAt != null) retry = launch {
+                    delay(RETRY)
+                    wake.trySend(Unit)
+                }
+            }
         }
     }
 
@@ -78,23 +94,35 @@ class Lights private constructor(context: Context) {
             wantCheck = false
             checkWheelLights()
         }
-        if (dimmed && !wantMovie) {
-            ha.service("scene", "turn_on", scene(MOVIE_SCENE, MOVIE_S))
-            dimmed = false
-        }
+        // Wanted again before they could be put back: that failure is over, and the next restore starts afresh.
+        if (!(dimmed && !wantMovie) && !(tinting != null && wantColor == null)) restoreFailedAt = null
+        if (dimmed && !wantMovie && putBack(MOVIE_SCENE, MOVIE_S)) dimmed = false
         val color = wantColor
-        if (color == null && tinting != null) {
-            if (tinting!!.isNotEmpty()) ha.service("scene", "turn_on", scene(WHEEL_SCENE, RESTORE_S))
+        if (color == null && tinting != null && (tinting!!.isEmpty() || putBack(WHEEL_SCENE, RESTORE_S))) {
             tinting = null
             sentColor = null
         }
-        if (wantMovie && !dimmed && movieLights.isNotEmpty()) dimmed = dim()
-        if (color != null && color != sentColor && wheelLights.isNotEmpty()) {
+        // Each look is saved from the lights' own, never from the other look before it is put back.
+        if (wantMovie && !dimmed && tinting == null && movieLights.isNotEmpty()) dimmed = dim()
+        if (color != null && color != sentColor && !dimmed && wheelLights.isNotEmpty()) {
             delay(TINT_DELAY)
             val latest = wantColor ?: return
             tint(latest, sentColor)
             sentColor = latest
         }
+    }
+
+    /**
+     * Brings back the lights saved in [id]; false if Home Assistant didn't answer, to try again in [RETRY]. After
+     * [GIVE_UP_MS] it counts as done: by then someone may have set the lights themselves, or gone to bed.
+     */
+    private suspend fun putBack(id: String, transition: Double): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val failedAt = restoreFailedAt
+        val done = (failedAt != null && now - failedAt > GIVE_UP_MS) ||
+            ha.service("scene", "turn_on", scene(id, transition), RESTORE_TIMEOUT_MS)
+        restoreFailedAt = if (done) null else failedAt ?: now
+        return done
     }
 
     private suspend fun tint(color: Int, from: Int?) {
@@ -127,7 +155,7 @@ class Lights private constructor(context: Context) {
     }
 
     private suspend fun checkWheelLights() {
-        val on = wheelLights.mapNotNull { id -> ha.state(id)?.takeIf { it.isOn() }?.let { id to it } }
+        val on = states(wheelLights).filter { it.second.isOn() }
         onLights = on.map { it.first }
         on.mapNotNull { it.second.brightness() }.takeIf { it.isNotEmpty() }?.let { brightness = it.average().toInt() }
         checkedAt = TimeSource.Monotonic.markNow()
@@ -135,16 +163,23 @@ class Lights private constructor(context: Context) {
 
     /** Each movie light that is on and dimmable goes to [MOVIE_DIM] of its brightness; false if none did. */
     private suspend fun dim(): Boolean {
-        val on = movieLights.mapNotNull { id -> ha.state(id)?.takeIf { it.isOn() }?.brightness()?.let { id to it } }
+        val on = states(movieLights).filter { it.second.isOn() }.mapNotNull { (id, light) -> light.brightness()?.let { id to it } }
         if (on.isEmpty() || !save(MOVIE_SCENE, on.map { it.first })) return false
-        for ((id, level) in on) {
-            ha.service("light", "turn_on", buildJsonObject {
-                put("entity_id", id)
-                put("brightness", (level * MOVIE_DIM).toInt().coerceAtLeast(1))
-                put("transition", MOVIE_S)
-            })
+        coroutineScope {
+            for ((id, level) in on) launch {
+                ha.service("light", "turn_on", buildJsonObject {
+                    put("entity_id", id)
+                    put("brightness", (level * MOVIE_DIM).toInt().coerceAtLeast(1))
+                    put("transition", MOVIE_S)
+                })
+            }
         }
         return true
+    }
+
+    /** Asks for every light at once; ones that don't answer are left out. */
+    private suspend fun states(ids: List<String>): List<Pair<String, JsonObject>> = coroutineScope {
+        ids.map { id -> async { ha.state(id)?.let { id to it } } }.awaitAll().filterNotNull()
     }
 
     private suspend fun save(scene: String, entities: List<String>) = ha.service("scene", "create", buildJsonObject {
@@ -173,6 +208,9 @@ class Lights private constructor(context: Context) {
         private const val MOVIE_S = 3.0
         private const val MOVIE_DIM = 0.3
         private val STALE = 1.minutes
+        private val RETRY = 5.seconds
+        private const val RESTORE_TIMEOUT_MS = 5000L
+        private const val GIVE_UP_MS = 2 * 60 * 1000L
 
         @Volatile private var shared: Lights? = null
 
