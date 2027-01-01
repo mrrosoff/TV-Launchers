@@ -14,7 +14,7 @@ object MenuRows {
 
     fun make(activity: Activity, label: String, detail: String? = null, onClick: (View) -> Unit): LinearLayout {
         val res = activity.resources
-        val pad = activity.dp(14f).toInt()
+        val pad = activity.dp(16f).toInt()
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -22,7 +22,7 @@ object MenuRows {
             isClickable = true
             setBackgroundResource(R.drawable.input_row)
             setPadding(pad, 0, pad, 0)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, activity.dp(46f).toInt())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, activity.dp(44f).toInt())
         }
         val colors = res.getColorStateList(R.color.focus_text, activity.theme)
         row.addView(DotTextView(activity).apply {
@@ -33,19 +33,27 @@ object MenuRows {
             isDuplicateParentStateEnabled = true
         })
         row.addView(DotTextView(activity).apply {
-            tag = DETAIL
             text = detail.orEmpty()
             pitch = activity.dp(1.6f)
             this.colors = colors
             alpha = 0.6f
             isDuplicateParentStateEnabled = true
+            if (detail != null) setPadding(activity.dp(12f).toInt(), 0, 0, 0)
         })
         row.setOnClickListener(onClick)
         return row
     }
 
-    fun setDetail(row: View, detail: String) {
-        row.findViewWithTag<DotTextView>(DETAIL)?.text = detail
+    /** A row with a switch at its end; a click flips it with [set]. */
+    fun makeSwitch(activity: Activity, label: String, get: () -> Boolean, set: (Boolean) -> Unit): LinearLayout {
+        val switch = SwitchView(activity).apply {
+            on = get()
+            isDuplicateParentStateEnabled = true
+        }
+        return make(activity, label) {
+            set(!get())
+            switch.on = get()
+        }.apply { addView(switch) }
     }
 
     /** Up and Down move exactly one row and stop at the ends; Left and Right go nowhere. */
@@ -64,6 +72,4 @@ object MenuRows {
             }
         }
     }
-
-    private const val DETAIL = "detail"
 }

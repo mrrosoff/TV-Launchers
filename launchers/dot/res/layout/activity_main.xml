@@ -124,7 +124,7 @@
 
     <ScrollView
         android:id="@+id/inputs_panel"
-        android:layout_width="400dp"
+        android:layout_width="440dp"
         android:layout_height="wrap_content"
         android:layout_gravity="end|center_vertical"
         android:layout_marginEnd="52dp"

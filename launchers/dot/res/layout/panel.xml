@@ -1,36 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The FrameLayout fills the translucent window so the panel can sit at the middle right. -->
+<!-- The FrameLayout fills the translucent window and keeps the panel the same distance from every edge. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:padding="28dp"
     tools:ignore="MergeRootFrame,UselessParent">
 
     <LinearLayout
-        android:layout_width="440dp"
+        android:layout_width="392dp"
         android:layout_height="wrap_content"
         android:layout_gravity="end|center_vertical"
-        android:layout_marginEnd="52dp"
         android:background="@drawable/panel"
         android:orientation="vertical"
-        android:padding="8dp">
+        android:paddingStart="12dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="12dp">
 
         <dev.mrrosoff.tv.dot.dots.DotTextView
             android:id="@+id/panel_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingStart="14dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="8dp"
-            app:dotColor="@color/text_faint"
-            app:dotPitch="1.6dp" />
+            android:layout_marginBottom="16dp"
+            android:paddingStart="16dp"
+            app:dotColor="@color/text"
+            app:dotPitch="2.8dp" />
 
+        <!-- Rows fade out where there are more to scroll to. -->
         <ScrollView
             android:id="@+id/panel_scroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:fadingEdgeLength="36dp"
             android:focusable="false"
+            android:overScrollMode="never"
+            android:requiresFadingEdge="vertical"
             android:scrollbars="none">
 
             <LinearLayout

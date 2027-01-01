@@ -21,6 +21,7 @@ import dev.mrrosoff.tv.dot.homeassistant.Laundry
 import dev.mrrosoff.tv.dot.homeassistant.NowPlaying
 import dev.mrrosoff.tv.dot.homeassistant.Printer
 import dev.mrrosoff.tv.dot.homeassistant.Lights
+import dev.mrrosoff.tv.dot.homeassistant.SoundbarVolume
 
 /**
  * While Home is on screen, Input opens Home's Inputs menu and Settings opens the TV's full Settings.
@@ -38,6 +39,7 @@ class KeyService : AccessibilityService() {
     private var laundry: Laundry? = null
     private var printer: Printer? = null
     private var nowPlaying: NowPlaying? = null
+    private var soundbar: SoundbarVolume? = null
     private var foreground: String? = null
     private val launchable = mutableMapOf<String, Boolean>()
     private var movieApps = emptySet<String>()
@@ -52,6 +54,7 @@ class KeyService : AccessibilityService() {
         laundry = Laundry(this).also { it.start() }
         printer = Printer(this).also { it.start() }
         nowPlaying = NowPlaying(this) { homeVisible }.also { it.start() }
+        soundbar = SoundbarVolume(this).also { it.start() }
         registerSystemReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -65,6 +68,7 @@ class KeyService : AccessibilityService() {
         laundry?.stop()
         printer?.stop()
         nowPlaying?.stop()
+        soundbar?.stop()
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -115,11 +119,16 @@ class KeyService : AccessibilityService() {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_DREAMING_STARTED -> nowPlaying?.dreamingChanged(true)
-                Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_SCREEN_OFF -> nowPlaying?.dreamingChanged(false)
+                Intent.ACTION_DREAMING_STARTED -> dreamingChanged(true)
+                Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_SCREEN_OFF -> dreamingChanged(false)
             }
             movieChanged()
         }
+    }
+
+    private fun dreamingChanged(dreaming: Boolean) {
+        nowPlaying?.dreamingChanged(dreaming)
+        soundbar?.dreamingChanged(dreaming)
     }
 
     /** A movie is on when one of tv.properties' movie_apps is in front and the screen is on. */

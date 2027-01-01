@@ -48,5 +48,7 @@ fi
 if [ -n "$REMOVE" ]; then
   PKG=$(sed -n "s/^ *applicationId '\(.*\)'.*/\1/p" "$REMOVE/build.gradle")
   tv "pm uninstall $PKG"
+  # Dot turns HDMI-CEC volume off while it runs a soundbar's volume itself; uninstalling gives it no chance to undo that.
+  tv "settings put global hdmi_control_volume_control_enabled 1" >/dev/null
 fi
 echo "Done. Reboot the TV: $PY tools/tv.py reboot"

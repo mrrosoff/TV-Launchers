@@ -16,3 +16,5 @@ birthdays=Alex:01-31,Sam:12-02
 # Music (a Sonos or other media_player): while the photo slideshow is up, the song shows at the bottom, and music
 # starting while Home is on screen starts the slideshow. Playing the TV's own sound doesn't count.
 # ha_speaker=media_player.living_room
+# A Sonos on HDMI ARC: the remote's volume goes to it through Home Assistant, with Dot's own volume display.
+# ha_soundbar=media_player.living_room

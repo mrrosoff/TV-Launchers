@@ -34,6 +34,11 @@ class Prefs(context: Context) {
         get() = p.getBoolean("input_key", true)
         set(v) = p.edit().putBoolean("input_key", v).apply()
 
+    /** The remote's volume goes to ha_soundbar through Home Assistant, with Dot's own display. */
+    var soundbarVolume: Boolean
+        get() = p.getBoolean("soundbar_volume", true)
+        set(v) = p.edit().putBoolean("soundbar_volume", v).apply()
+
     var settingsKey: Boolean
         get() = p.getBoolean("settings_key", true)
         set(v) = p.edit().putBoolean("settings_key", v).apply()

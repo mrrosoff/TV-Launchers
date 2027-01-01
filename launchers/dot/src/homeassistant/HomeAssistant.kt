@@ -26,7 +26,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The household's Home Assistant, from ha_url and ha_token in the TV's personal.properties. One client for the
- * whole app, shared by the integrations: [Lights], [Laundry], [Printer] and [NowPlaying].
+ * whole app, shared by the integrations: [Lights], [Laundry], [Printer],
+ * [NowPlaying] and [SoundbarVolume].
  */
 class HomeAssistant private constructor(context: Context) {
 

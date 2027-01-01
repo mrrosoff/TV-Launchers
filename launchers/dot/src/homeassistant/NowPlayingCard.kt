@@ -19,14 +19,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.mrrosoff.tv.dot.home.dp
-import kotlin.random.Random
 
 /**
  * The song on the living room speaker, low and centred over the screensaver's photos, clear of its own captions
  * (album bottom left, clock and weather bottom right). Album art, title, artist on a smoky glass card.
  *
- * For the OLED: the card is never at full white, drifts to a new spot every [DRIFT_MS], fades out and back
- * between songs, and leaves once the music stops; the photos change underneath it all the while.
+ * It looks still. For the OLED it moves a single pixel every [NUDGE_MS] ([PixelOrbit]), is never at full white,
+ * fades out and back between songs, and leaves once the music stops.
  */
 class NowPlayingCard(private val service: AccessibilityService) {
 
@@ -64,11 +63,21 @@ class NowPlayingCard(private val service: AccessibilityService) {
         }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14f).toInt() })
     }
 
-    /** The window spans the bottom of the screen, with room above the card to drift into. */
+    /** The window spans the bottom of the screen, with room above the card to rise into place. */
     private val root = FrameLayout(service).apply {
         clipChildren = false
-        setPadding(0, DRIFT_UP_DP.let { dp(it).toInt() }, 0, dp(BOTTOM_DP).toInt())
+        setPadding(0, dp(RISE_DP).toInt(), 0, dp(BOTTOM_DP).toInt())
         addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
+    }
+
+    private var nudges = 0
+    /** Scrolls the window's content, so the card's own animations are left alone. */
+    private val nudge = object : Runnable {
+        override fun run() {
+            val (x, y) = PixelOrbit.at(++nudges)
+            root.scrollTo(-x, -y)
+            handler.postDelayed(this, NUDGE_MS)
+        }
     }
 
     private var attached = false
@@ -87,14 +96,13 @@ class NowPlayingCard(private val service: AccessibilityService) {
             fill()
             shown = key
             card.alpha = 0f
-            card.translationX = 0f
-            card.translationY = dp(10f)
+            card.translationY = dp(RISE_DP)
             windows.addView(root, params())
             attached = true
+            handler.postDelayed(nudge, NUDGE_MS)
             leaving = false
             card.animate().alpha(1f).translationY(0f).setStartDelay(400).setDuration(900).setInterpolator(EASE)
                 .withEndAction(null).start()
-            handler.postDelayed(drift, DRIFT_MS)
             return
         }
         if (leaving) {
@@ -104,8 +112,7 @@ class NowPlayingCard(private val service: AccessibilityService) {
             swapping = false
             shown = key
             fill()
-            card.animate().alpha(1f).setStartDelay(0).setDuration(500).setInterpolator(EASE).withEndAction(null).start()
-            handler.postDelayed(drift, DRIFT_MS)
+            card.animate().alpha(1f).translationY(0f).setStartDelay(0).setDuration(500).setInterpolator(EASE).withEndAction(null).start()
         }
         if (key == shown) {
             if (!swapping) art.setImageBitmap(cover)
@@ -123,7 +130,6 @@ class NowPlayingCard(private val service: AccessibilityService) {
 
     fun hide(now: Boolean = false) {
         if (!attached || (leaving && !now)) return
-        handler.removeCallbacks(drift)
         swapping = false
         leaving = true
         if (now) return detach()
@@ -132,6 +138,7 @@ class NowPlayingCard(private val service: AccessibilityService) {
     }
 
     private fun detach() {
+        handler.removeCallbacks(nudge)
         card.animate().cancel()
         swapping = false
         runCatching { windows.removeView(root) }
@@ -167,18 +174,6 @@ class NowPlayingCard(private val service: AccessibilityService) {
         view.layoutParams = (view.layoutParams as LinearLayout.LayoutParams).apply { this.width = width.toInt() }
     }
 
-    /** Slowly, somewhere else in the free strip between the screensaver's captions. */
-    private val drift = object : Runnable {
-        override fun run() {
-            if (!attached || leaving) return
-            val x = (Random.nextFloat() * 2 - 1) * dp(DRIFT_X_DP)
-            val y = -Random.nextFloat() * dp(DRIFT_UP_DP)
-            card.animate().translationX(x).translationY(y).setStartDelay(0).setDuration(8000).setInterpolator(EASE)
-                .withEndAction(null).start()
-            handler.postDelayed(this, DRIFT_MS)
-        }
-    }
-
     private fun line(sp: Float, color: Int, face: Typeface) = TextView(service).apply {
         textSize = sp
         setTextColor(color)
@@ -199,9 +194,8 @@ class NowPlayingCard(private val service: AccessibilityService) {
     ).apply { gravity = Gravity.BOTTOM }
 
     private companion object {
-        const val DRIFT_MS = 40_000L
-        const val DRIFT_X_DP = 70f
-        const val DRIFT_UP_DP = 16f
+        const val NUDGE_MS = 60_000L
+        const val RISE_DP = 10f
         const val BOTTOM_DP = 18f
         const val TITLE_SP = 15f
         const val ARTIST_SP = 12.5f

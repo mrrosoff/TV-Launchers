@@ -6,8 +6,8 @@ An LED dot-matrix home screen for Android TV / Google TV. Kotlin, Android 8 and 
 - **Time and weather:** from Open-Meteo, located by IP.
 - **Remote:** on Home, Input opens an Inputs menu and the gear opens Settings.
 - **Photos:** Back on Home starts the TV's screensaver now; on Google TV that's Ambient mode's Google Photos
-  slideshow. Home going idle starts it too (Home screen settings → *When idle: Photos*).
-- **Idle:** after 90 seconds untouched, the photos start; with *When idle: Photos* off, or no screensaver,
+  slideshow. Home going idle starts it too (Home screen settings → *Photos when idle*).
+- **Idle:** after 90 seconds untouched, the photos start; with *Photos when idle* off, or no screensaver,
   everything but the clock fades and the clock moves to the middle.
 - **Background and themes:** a slow dot-grid wave, burn-in drift, and seasonal themes (`src/data/Occasions.kt`).
 - **New Year's Eve:** the greeting counts down to midnight, the clock counts the last minute's seconds, and then
@@ -33,11 +33,15 @@ Optional. Set `ha_url` and `ha_token` (a long-lived access token) in the TV's `p
   Finished laundry stays as a full "Done" ring until the machine is emptied (its sensor leaves `done`).
 - **Now playing:** `ha_speaker`, a `media_player` (a Sonos), shows the song (album art, title, artist) low in
   the middle of the screensaver's photos, and music starting while Home is on screen starts the photos. A
-  soundbar playing the TV's own sound isn't music. For the OLED the card is dimmed, drifts every 40 seconds,
-  fades out between songs and leaves six seconds after the music stops. While music plays over the photos the
+  soundbar playing the TV's own sound isn't music. For the OLED the card is dimmed, moves
+  one pixel a minute, fades out between songs and leaves six seconds after the music stops. While music plays over the photos the
   TV stays out of standby; its standby countdown starts again when the music stops, and four hours after the
   music started the TV sleeps regardless. It draws through `KeyService`, so the
   remote-button service must be on, as for the banners.
+- **Soundbar volume:** `ha_soundbar`, the `media_player` of a Sonos on HDMI ARC, takes the remote's volume: 2 a
+  press, with Dot's own display instead of the TV's (bottom left, or top left over the photos). While it does, the TV's HDMI-CEC volume control is off
+  (Android 12 only). The TV gets it back if Home Assistant doesn't answer, sound goes to the TV's speakers, or
+  *Soundbar volume* is off in Home screen settings. Setting an exact volume by voice isn't passed on.
 
 New integrations go in `src/homeassistant/`.
 

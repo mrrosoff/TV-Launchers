@@ -28,9 +28,8 @@ class HomeSettingsActivity : Activity() {
         val rows = ArrayList<View>()
 
         fun toggle(label: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
-            rows += MenuRows.make(this, getString(label), onOff(get())) { row ->
-                set(!get())
-                MenuRows.setDetail(row, onOff(get()))
+            rows += MenuRows.makeSwitch(this, getString(label), get) {
+                set(it)
                 KeyService.ensureEnabled(this)
             }.also { list.addView(it) }
         }
@@ -38,6 +37,9 @@ class HomeSettingsActivity : Activity() {
         toggle(R.string.idle_photos, { prefs.idlePhotos }, { prefs.idlePhotos = it })
         toggle(R.string.input_key, { prefs.inputKey }, { prefs.inputKey = it })
         toggle(R.string.settings_key, { prefs.settingsKey }, { prefs.settingsKey = it })
+        if (getString(R.string.ha_soundbar).isNotEmpty()) {
+            toggle(R.string.soundbar_volume, { prefs.soundbarVolume }, { prefs.soundbarVolume = it })
+        }
         rows += MenuRows.make(this, getString(R.string.default_home)) {
             try {
                 startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -50,11 +52,9 @@ class HomeSettingsActivity : Activity() {
         val defaults = TvConfig.hiddenApps(this)
         val liveTv = TvConfig.liveTvPackage(this)
         for (app in Apps.cached(prefs).ifEmpty { Apps.load(this, prefs) }.filter { it.packageName != liveTv }) {
-            rows += MenuRows.make(this, app.label, shownLabel(app.packageName, defaults)) { row ->
-                val hidden = prefs.hiddenApps(defaults).toMutableSet()
-                if (!hidden.remove(app.packageName)) hidden += app.packageName
-                prefs.setHiddenApps(hidden)
-                MenuRows.setDetail(row, shownLabel(app.packageName, defaults))
+            rows += MenuRows.makeSwitch(this, app.label, { app.packageName !in prefs.hiddenApps(defaults) }) { shown ->
+                val hidden = prefs.hiddenApps(defaults)
+                prefs.setHiddenApps(if (shown) hidden - app.packageName else hidden + app.packageName)
             }.also { list.addView(it) }
         }
 
@@ -62,16 +62,11 @@ class HomeSettingsActivity : Activity() {
         rows.firstOrNull()?.requestFocus()
     }
 
-    private fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
-
-    private fun shownLabel(pkg: String, defaults: Set<String>) =
-        getString(if (pkg in prefs.hiddenApps(defaults)) R.string.hidden else R.string.shown)
-
     private fun header(text: String) = DotTextView(this).apply {
         this.text = text
         pitch = dp(1.6f)
         color = getColor(R.color.text_faint)
-        val pad = dp(14f).toInt()
-        setPadding(pad, pad, pad, dp(8f).toInt())
+        val side = dp(16f).toInt()
+        setPadding(side, dp(24f).toInt(), side, dp(10f).toInt())
     }
 }
